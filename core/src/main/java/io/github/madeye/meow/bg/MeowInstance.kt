@@ -200,7 +200,7 @@ class MeowInstance(profile: ClashProfile) {
             // left on a network no longer in use: it is torn down for the
             // apps and the engine to redial, as FlClash does.
             if (outbound != null && network != outbound) {
-                MeowCore.nativeResetOutbound(network.describe(capabilities))
+                MeowCore.nativeResetOutboundForRun(capability, network.describe(capabilities))
             }
             outbound = network
         }.also { it.start() }

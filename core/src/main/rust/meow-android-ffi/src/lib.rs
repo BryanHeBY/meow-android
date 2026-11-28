@@ -107,6 +107,7 @@ pub(crate) struct EngineState {
     /// The API's providers: a network switch resets the sessions of their
     /// proxies too, as no group may reach them (`outbound`).
     pub(crate) proxy_providers: Arc<DashMap<String, Arc<ProxyProvider>>>,
+    outbound_reset: Arc<outbound::ResetFence>,
     controllers: Option<ControllerTasks>,
 }
 
@@ -642,6 +643,7 @@ async fn start_engine_async(
             tun_ipv6,
             live_dns,
             proxy_providers,
+            outbound_reset: Arc::default(),
             controllers,
         },
         app_port,
@@ -808,6 +810,11 @@ fn stop_engine() {
     protect::clear();
     owner::clear();
     let mut engine = ENGINE.lock();
+    if let Some(state) = engine.as_ref() {
+        // A queued reset can still own the old Tunnel, but not the shared
+        // DNS pools or logbook once the next run may start.
+        state.outbound_reset.retire();
+    }
     // Under the lock: a start or a DNS switch (`live_dns`) still running
     // would otherwise install its resolver after this.
     *DNS_RESOLVER.write() = None;

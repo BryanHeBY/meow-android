@@ -15,44 +15,97 @@ use jni::objects::{JClass, JString};
 use jni::JNIEnv;
 use meow_common::logbook::{self, Level};
 use meow_tunnel::{OutboundFlush, TrackedTcp};
-use std::sync::Arc;
+use parking_lot::Mutex;
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc,
+};
+
+/// Admission stays cheap on the connectivity callback. Only the final,
+/// synchronous effects wait for each other (and for teardown of this run).
+#[derive(Default)]
+pub(crate) struct ResetFence {
+    latest: AtomicU64,
+    retired: Mutex<bool>,
+}
+
+impl ResetFence {
+    fn advance(&self) -> u64 {
+        self.latest.fetch_add(1, Ordering::AcqRel).wrapping_add(1)
+    }
+
+    fn is_latest(&self, epoch: u64) -> bool {
+        self.latest.load(Ordering::Acquire) == epoch
+    }
+
+    fn apply(&self, epoch: u64, flush: impl FnOnce()) {
+        let retired = self.retired.lock();
+        if !*retired && self.is_latest(epoch) {
+            flush();
+        }
+    }
+
+    pub(crate) fn retire(&self) {
+        *self.retired.lock() = true;
+    }
+}
 
 /// The engine's sockets now go out on `network` (`Wi-Fi 324`): see
 /// [`reset`]. Returns at once.
 #[no_mangle]
-pub extern "system" fn Java_io_github_madeye_meow_core_MeowCore_nativeResetOutbound(
+pub extern "system" fn Java_io_github_madeye_meow_core_MeowCore_nativeResetOutboundForRun(
     mut env: JNIEnv,
     _class: JClass,
+    run_ticket: JString,
     network: JString,
 ) {
+    let Ok(run_ticket) = env.get_string(&run_ticket) else {
+        return;
+    };
+    let run_ticket = run_ticket.to_string_lossy();
     let network: String = env.get_string(&network).map(Into::into).unwrap_or_default();
-    let _ = reset(network);
+    let _ = reset(&run_ticket, network);
 }
 
 /// Spawns the teardown on the engine's runtime: tracked TCP flows (the
 /// apps' connections through the TUN among them) and UDP sessions are
 /// closed, pooled upstream DNS connections dropped, and the pooled sessions
 /// of every proxy and group reset, provider members no group uses included.
-/// Recorded as a [`NETWORK_CHANGE`]. `None` while no engine runs.
-fn reset(network: String) -> Option<tokio::task::JoinHandle<()>> {
-    let (tunnel, providers) = {
+/// Recorded as a [`NETWORK_CHANGE`]. `None` for callbacks outside this run.
+fn reset(run_ticket: &str, network: String) -> Option<tokio::task::JoinHandle<()>> {
+    let (tunnel, providers, fence, epoch) = {
         let engine = ENGINE.lock();
         let engine = engine.as_ref()?;
-        (engine.tunnel.clone(), Arc::clone(&engine.proxy_providers))
+        let controller = &engine.controllers.as_ref()?.app_controller;
+        if !controller.matches_run(run_ticket.as_bytes()) {
+            return None;
+        }
+        (
+            engine.tunnel.clone(),
+            Arc::clone(&engine.proxy_providers),
+            Arc::clone(&engine.outbound_reset),
+            engine.outbound_reset.advance(),
+        )
     };
     Some(get_runtime().spawn(async move {
-        // Collected first: no DashMap shard lock is held across the flush.
+        if !fence.is_latest(epoch) {
+            return;
+        }
+        // Gather providers before taking the effect fence, so neither a
+        // provider lookup nor a shard lock can delay stop under that fence.
         let members: Vec<_> = providers
             .iter()
             .flat_map(|entry| entry.value().proxies())
             .collect();
-        let flush = tunnel.flush_for_outbound_interface_change(TrackedTcp::Cancel, members);
-        logbook::event(NETWORK_CHANGE, Level::Info, message(&network, flush))
-            .field("tcp", flush.tcp)
-            .field("udp", flush.udp)
-            .field("dns", flush.dns)
-            .field("adapters", flush.adapters)
-            .record();
+        fence.apply(epoch, || {
+            let flush = tunnel.flush_for_outbound_interface_change(TrackedTcp::Cancel, members);
+            logbook::event(NETWORK_CHANGE, Level::Info, message(&network, flush))
+                .field("tcp", flush.tcp)
+                .field("udp", flush.udp)
+                .field("dns", flush.dns)
+                .field("adapters", flush.adapters)
+                .record();
+        });
     }))
 }
 
@@ -82,6 +135,19 @@ mod tests {
     use meow_common::logbook::Query;
 
     #[test]
+    fn only_the_latest_epoch_can_commit_effects_and_retirement_revokes_it() {
+        let fence = ResetFence::default();
+        let old = fence.advance();
+        let next = fence.advance();
+        fence.apply(old, || panic!("a newer request replaced this reset"));
+        let mut ran = false;
+        fence.apply(next, || ran = true);
+        assert!(ran);
+        fence.retire();
+        fence.apply(next, || panic!("a stopped run must not touch shared state"));
+    }
+
+    #[test]
     fn the_message_counts_what_was_torn_down() {
         let flush = OutboundFlush {
             tcp: 1,
@@ -101,7 +167,11 @@ mod tests {
         let _serial = SERIAL.lock();
         // Another test's engine may have left its logbook installed.
         logbook::uninstall();
-        assert!(reset("Wi-Fi 324".into()).is_none(), "no engine runs");
+        let ticket = "a".repeat(64);
+        assert!(
+            reset(&ticket, "Wi-Fi 324".into()).is_none(),
+            "no engine runs"
+        );
 
         // `<dir>/meow`, as the app's `no_backup/meow`.
         let dir = std::env::temp_dir().join(format!("meow-outbound-{}", std::process::id()));
@@ -110,14 +180,25 @@ mod tests {
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(home.join("config.yaml"), "rules:\n  - MATCH,DIRECT\n").unwrap();
         *crate::HOME_DIR.lock() = Some(home.to_str().unwrap().to_string());
-        let started =
-            crate::start_engine(None, None, crate::engine::DnsUpstreams::Builtin, 0, false);
+        let started = crate::start_engine(
+            Some(crate::ControllerConfig {
+                dashboard_addr: "127.0.0.1:0".into(),
+                dashboard_secret: "test-dashboard".into(),
+                capability: ticket.clone(),
+            }),
+            None,
+            crate::engine::DnsUpstreams::Builtin,
+            0,
+            false,
+        );
         let error = crate::get_error();
-        let reset = reset("Wi-Fi 324".into()).map(|task| get_runtime().block_on(task));
+        let stale = reset(&"b".repeat(64), "stale callback".into());
+        let reset = reset(&ticket, "Wi-Fi 324".into()).map(|task| get_runtime().block_on(task));
         crate::stop_engine();
         *crate::HOME_DIR.lock() = None;
         logbook::uninstall();
-        assert_eq!(started, 0, "{error}");
+        assert!(started > 0, "{error}");
+        assert!(stale.is_none(), "a different run's callback must not queue");
         assert!(reset.expect("an engine runs").is_ok());
 
         let query = Query {

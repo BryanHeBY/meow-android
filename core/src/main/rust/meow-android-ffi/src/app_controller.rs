@@ -43,6 +43,10 @@ impl AppController {
         self.credential.clone()
     }
 
+    pub(crate) fn matches_run(&self, capability: &[u8]) -> bool {
+        bool::from(capability.ct_eq(self.credential.as_bytes()))
+    }
+
     pub(crate) fn router(self: &Arc<Self>, api: Router) -> Router {
         api.layer(middleware::from_fn_with_state(Arc::clone(self), authorize))
     }
@@ -77,9 +81,7 @@ async fn authorize(
     let capability = auth
         .next()
         .and_then(|value| value.as_bytes().strip_prefix(b"Meow-Run "));
-    if auth.next().is_some()
-        || !capability.is_some_and(|value| bool::from(value.ct_eq(run.credential.as_bytes())))
-    {
+    if auth.next().is_some() || !capability.is_some_and(|value| run.matches_run(value)) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     // The upstream router expects Bearer, including on WebSocket upgrades.

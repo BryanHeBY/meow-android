@@ -192,7 +192,7 @@ object MeowCore {
      * (`Wi-Fi 324`): closes the engine's connections and UDP sessions, drops
      * its pooled DNS upstream connections and resets its proxies' pooled
      * sessions, in the background, and records it as a `network.change`.
-     * Returns at once; nothing happens while no engine runs.
+     * Returns at once. Requests from an older [runTicket] do not reach the current engine.
      */
-    external fun nativeResetOutbound(network: String)
+    external fun nativeResetOutboundForRun(runTicket: String, network: String)
 }
