@@ -32,6 +32,7 @@
 
     <!-- Home -->
     <string name="home_not_connected">متصل نیست</string>
+    <string name="home_status_unavailable">وضعیت VPN در دسترس نیست</string>
     <string name="home_connecting">در حال اتصال…</string>
     <string name="home_connected">متصل</string>
     <string name="home_disconnecting">در حال قطع اتصال…</string>

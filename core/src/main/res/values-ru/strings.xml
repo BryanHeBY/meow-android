@@ -4,6 +4,7 @@
     <string name="notification_channel_vpn">Состояние VPN</string>
     <string name="notification_connecting">Подключение…</string>
     <string name="notification_stop">Остановить</string>
+    <string name="notification_stop_unconfirmed">Остановка VPN ещё не подтверждена. Повторная попытка…</string>
     <string name="profile_empty">Профиль не выбран</string>
     <string name="service_failed">Сбой службы</string>
     <string name="reboot_required">Требуется перезагрузка</string>

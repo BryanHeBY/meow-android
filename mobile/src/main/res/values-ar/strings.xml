@@ -36,6 +36,7 @@
 
     <!-- Home -->
     <string name="home_not_connected">غير متصل</string>
+    <string name="home_status_unavailable">حالة VPN غير متاحة</string>
     <string name="home_connecting">جارٍ الاتصال…</string>
     <string name="home_connected">متصل</string>
     <string name="home_disconnecting">جارٍ قطع الاتصال…</string>

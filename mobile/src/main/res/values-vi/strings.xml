@@ -24,6 +24,7 @@
 
     <!-- Home -->
     <string name="home_not_connected">Chưa kết nối</string>
+    <string name="home_status_unavailable">Không xác định được trạng thái VPN</string>
     <string name="home_connecting">Đang kết nối…</string>
     <string name="home_connected">Đã kết nối</string>
     <string name="home_disconnecting">Đang ngắt kết nối…</string>

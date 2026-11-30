@@ -29,6 +29,7 @@
 
     <!-- Home -->
     <string name="home_not_connected">ချိတ်ဆက်မထားပါ</string>
+    <string name="home_status_unavailable">VPN အခြေအနေကို မသိနိုင်ပါ</string>
     <string name="home_connecting">ချိတ်ဆက်နေသည်…</string>
     <string name="home_connected">ချိတ်ဆက်ထားသည်</string>
     <string name="home_disconnecting">ချိတ်ဆက်မှု ဖြတ်နေသည်…</string>

@@ -24,6 +24,7 @@
 
     <!-- Home -->
     <string name="home_not_connected">Не подключено</string>
+    <string name="home_status_unavailable">Статус VPN недоступен</string>
     <string name="home_connecting">Подключение…</string>
     <string name="home_connected">Подключено</string>
     <string name="home_disconnecting">Отключение…</string>
