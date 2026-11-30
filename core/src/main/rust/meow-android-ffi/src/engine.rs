@@ -615,14 +615,27 @@ rules:
         ] {
             for mode in [DnsUpstreams::Inherit, DnsUpstreams::Profile] {
                 let dns = dns_of(&strip_and_inject(yaml, mode).unwrap());
-                for key in [
-                    "nameserver",
-                    "default-nameserver",
-                    "proxy-server-nameserver",
-                ] {
+                for key in ["nameserver", "default-nameserver"] {
                     assert_eq!(
                         dns[key],
                         list(&["tcp://1.1.1.1", "tcp://8.8.8.8"]),
+                        "{yaml}"
+                    );
+                }
+                let nodes = dns["proxy-server-nameserver"].as_sequence().unwrap();
+                assert_eq!(nodes.len(), 2, "{yaml}");
+                for node in nodes {
+                    let entry = meow_dns::NameServerEntry::parse(node.as_str().unwrap()).unwrap();
+                    assert!(entry.proxy.is_none(), "{yaml}");
+                    assert!(
+                        matches!(
+                            entry.url,
+                            meow_dns::upstream::NameServerUrl::Https {
+                                addr: meow_dns::upstream::HostOrIp::Ip(_),
+                                port: 443,
+                                ..
+                            }
+                        ),
                         "{yaml}"
                     );
                 }
@@ -635,12 +648,13 @@ rules:
     }
 
     #[test]
-    fn builtin_drops_the_profile_dns_block() {
+    fn builtin_replaces_profile_upstreams_but_keeps_valid_fake_ip_filter() {
         let dns = dns_of(&strip_and_inject(PROFILE, DnsUpstreams::Builtin).unwrap());
         let keys: Vec<_> = dns.keys().filter_map(serde_yaml::Value::as_str).collect();
         assert_eq!(
             keys,
             [
+                "fake-ip-filter",
                 "enable",
                 "listen",
                 "enhanced-mode",
@@ -649,6 +663,7 @@ rules:
                 "default-nameserver"
             ]
         );
+        assert_eq!(dns["fake-ip-filter"], list(&["*.local"]));
         assert_eq!(dns["nameserver"], list(CN_NAMESERVERS));
         assert_eq!(dns["default-nameserver"], list(CN_NAMESERVERS));
     }

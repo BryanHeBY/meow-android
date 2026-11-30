@@ -1336,8 +1336,14 @@ mod tests {
         assert!(applied.missing_main);
         assert_eq!(applied.mode, Some("inherit"));
         assert_eq!(applied.primary, ["tcp://1.1.1.1:53", "tcp://8.8.8.8:53"]);
-        assert_eq!(applied.primary, applied.node);
         assert_eq!(applied.primary, applied.bootstrap);
+        // Profile/Inherit keeps the separate, direct, encrypted node pool.
+        assert_eq!(applied.node.len(), 2);
+        assert_ne!(applied.primary, applied.node);
+        assert!(applied
+            .node
+            .iter()
+            .all(|endpoint| endpoint.starts_with("https://") && endpoint.ends_with(":443")));
         assert!(resolver()
             .main_nameservers()
             .iter()
@@ -1353,6 +1359,7 @@ mod tests {
             "live-dns-disk",
         );
         let before = resolver();
+        let before_status = status();
         let home = crate::HOME_DIR.lock().clone().unwrap();
         let target = std::path::Path::new(&home).join("builtin_dns");
         let stage = target.with_extension("tmp");
@@ -1364,7 +1371,9 @@ mod tests {
         let applied = status();
         assert_eq!(applied.mode, Some("inherit"));
         assert!(applied.missing_main);
-        assert_eq!(applied.node, ["tcp://1.1.1.1:53", "tcp://8.8.8.8:53"]);
+        assert_eq!(applied.primary, before_status.primary);
+        assert_eq!(applied.node, before_status.node);
+        assert_eq!(applied.bootstrap, before_status.bootstrap);
         std::fs::write(&stage, r#"{"version":1,"mode":"cn"}"#).unwrap();
         commit(DnsUpstreams::Cn, Some(41), publish).unwrap();
         assert!(!Arc::ptr_eq(&before, &resolver()));

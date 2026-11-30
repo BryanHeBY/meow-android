@@ -41,9 +41,11 @@ impl std::error::Error for DnsIssue {}
 pub(crate) const CN_NAMESERVERS: &[&str] = &["tcp://119.29.29.29", "tcp://223.5.5.5"];
 // IP authorities are certificate-validated without needing a lookup through
 // the node they are being used to resolve. No plaintext backup is added.
+// These app-provided entries use HTTPS over TCP even when the profile prefers
+// HTTP/3. Leave all explicitly authored transports and global settings alone.
 const PROFILE_NODE_NAMESERVERS: &[&str] = &[
-    "https://223.5.5.5/dns-query",
-    "https://120.53.53.53/dns-query",
+    "https://223.5.5.5/dns-query?h3=false",
+    "https://120.53.53.53/dns-query?h3=false",
 ];
 const NEUTRAL_NAMESERVERS: &[&str] = &["tcp://1.1.1.1", "tcp://8.8.8.8"];
 
@@ -680,8 +682,8 @@ mod tests {
                 assert_eq!(
                     node_pool.iter().map(Value::as_str).collect::<Vec<_>>(),
                     vec![
-                        Some("https://223.5.5.5/dns-query"),
-                        Some("https://120.53.53.53/dns-query"),
+                        Some("https://223.5.5.5/dns-query?h3=false"),
+                        Some("https://120.53.53.53/dns-query?h3=false"),
                     ]
                 );
                 for endpoint in node_pool {
@@ -710,6 +712,37 @@ mod tests {
         Ok(())
     }
 
+    #[tokio::test]
+    async fn generated_node_pool_keeps_https_with_global_h3_preference() -> Result<()> {
+        let source: Value = serde_yaml::from_str(concat!(
+            "prefer-h3: true\n",
+            "nameserver: ['rcode://success']\n",
+            "default-nameserver: ['udp://127.0.0.1:53']\n",
+            "use-system-hosts: false\n",
+        ))?;
+        for mode in [DnsUpstreams::Inherit, DnsUpstreams::Profile] {
+            let dns = engine_dns_block(Some(source.clone()), &mode, &Default::default())?;
+            assert_eq!(dns["prefer-h3"], Value::Bool(true));
+            assert_eq!(dns["nameserver"], source["nameserver"]);
+            let raw = serde_yaml::from_value(Value::Mapping(Mapping::from_iter([(
+                Value::String("dns".into()),
+                Value::Mapping(dns),
+            )])))?;
+            let parsed = meow_config::parse_dns_from_raw(
+                &raw,
+                None,
+                &std::collections::HashMap::new(),
+                None,
+                None,
+                None,
+                None,
+            )
+            .await?;
+            assert!(parsed.proxy_resolver.is_some());
+        }
+        Ok(())
+    }
+
     #[test]
     fn profile_compatibility_preserves_authored_node_choices_after_merge() -> Result<()> {
         let policy = Default::default();
@@ -725,9 +758,9 @@ mod tests {
                 "null",
             ),
             (
-                "<<: {proxy-server-nameserver: ['https://192.0.2.1/dns-query']}",
+                "<<: {proxy-server-nameserver: ['https://192.0.2.1/dns-query?h3=true']}",
                 "proxy-server-nameserver",
-                "['https://192.0.2.1/dns-query']",
+                "['https://192.0.2.1/dns-query?h3=true']",
             ),
             (
                 "<<: {proxy-server-nameserver-policy: {example.test: 'tcp://192.0.2.1'}}",
