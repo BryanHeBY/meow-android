@@ -40,8 +40,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -179,13 +182,15 @@ private fun StatusCard(
     onRetryRouteMode: () -> Unit,
 ) {
     val colors = MaterialTheme.meow
+    val proxyStateKnown = state.state != BaseService.State.Idle
+    val proxyAppearsOn = state.isConnected || state.state == BaseService.State.Stopping
     val label = stringResource(
         when (state.state) {
             BaseService.State.Connected -> R.string.home_connected
             BaseService.State.Connecting -> R.string.home_connecting
             BaseService.State.Stopping -> R.string.home_disconnecting
             BaseService.State.Stopped -> R.string.home_disconnected
-            BaseService.State.Idle -> R.string.home_not_connected
+            BaseService.State.Idle -> R.string.home_status_unavailable
         },
     )
     val tint = when (state.state) {
@@ -203,7 +208,11 @@ private fun StatusCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = if (state.isConnected) Icons.Filled.VpnKey else Icons.Filled.VpnKeyOff,
+                    imageVector = if (proxyAppearsOn || !proxyStateKnown) {
+                        Icons.Filled.VpnKey
+                    } else {
+                        Icons.Filled.VpnKeyOff
+                    },
                     contentDescription = null,
                     tint = tint,
                 )
@@ -212,6 +221,7 @@ private fun StatusCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = label,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.titleMedium,
                     color = tint,
                 )
@@ -221,18 +231,32 @@ private fun StatusCard(
                     color = colors.mutedText,
                 )
             }
-            if (state.isBusy) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-            } else {
+            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                if (state.isBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp).testTag("vpn_transition_progress"),
+                        color = colors.mutedText,
+                        strokeWidth = 2.dp,
+                    )
+                }
+            }
+            if (proxyStateKnown) {
                 val toggleLabel = stringResource(R.string.home_vpn_toggle)
                 Switch(
-                    checked = state.isConnected,
+                    checked = proxyAppearsOn,
                     onCheckedChange = onToggle,
-                    enabled = state.hasProfile || state.isConnected,
+                    enabled = !state.isBusy && (state.hasProfile || state.isConnected),
                     modifier = Modifier
                         .testTag("vpn_switch")
-                        .semantics { contentDescription = toggleLabel },
+                        .semantics {
+                            contentDescription = toggleLabel
+                            if (state.isBusy) stateDescription = label
+                        },
                 )
+            } else {
+                // Idle means the service hasn't confirmed its status. An
+                // unchecked switch would misleadingly report a closed VPN.
+                Spacer(Modifier.size(width = 52.dp, height = 48.dp))
             }
         }
         ZeroTierUi.ForwardingControls(state, onToggleMeowForwarding)

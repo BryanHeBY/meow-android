@@ -2171,9 +2171,10 @@ mod tests {
         });
         *TUN2SOCKS_TASK.lock() = Some(handle);
 
-        stop();
+        assert!(stop());
 
         assert!(finished.load(Ordering::SeqCst));
+        assert!(TUN2SOCKS_TASK.lock().is_none());
         TUN2SOCKS_STOP_REQUESTED.store(false, Ordering::SeqCst);
     }
 

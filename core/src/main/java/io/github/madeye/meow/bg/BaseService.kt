@@ -11,6 +11,7 @@ import android.os.RemoteException
 import androidx.core.content.ContextCompat
 import io.github.madeye.meow.Core
 import io.github.madeye.meow.core.BuildConfig
+import io.github.madeye.meow.core.R
 import io.github.madeye.meow.aidl.IMeowService
 import io.github.madeye.meow.aidl.IMeowServiceCallback
 import io.github.madeye.meow.aidl.SessionStats
@@ -498,9 +499,11 @@ object BaseService {
             }
         }
 
-        suspend fun killProcesses(scope: CoroutineScope) {
-            data.meowInstance?.stop()
+        suspend fun killProcesses(): Boolean {
+            val instance = data.meowInstance ?: return true
+            if (!instance.stop()) return false
             data.meowInstance = null
+            return true
         }
 
         fun stopRunner(restart: Boolean = false, msg: String? = null) {
@@ -516,16 +519,22 @@ object BaseService {
             data.restartAfterStop = restart
             data.changeState(State.Stopping)
             if (restart) data.notification?.showConnecting()
+            val stoppingRun = data.lifecycle.runId
             GlobalScope.launch(Dispatchers.Main.immediate) {
                 data.connectingJob?.cancelAndJoin()
                 this@Interface as Service
-                coroutineScope {
-                    killProcesses(this)
-                    val data = data
-                    if (data.closeReceiverRegistered) {
-                        unregisterReceiver(data.closeReceiver)
-                        data.closeReceiverRegistered = false
-                    }
+                val stopped = awaitVpnShutdown(
+                    isCurrent = { data.state == State.Stopping && data.lifecycle.runId == stoppingRun },
+                    attempt = { killProcesses() },
+                    onUnconfirmed = {
+                        data.changeState(State.Stopping, getString(R.string.notification_stop_unconfirmed))
+                    },
+                    waitBeforeRetry = { delay(1_000) },
+                )
+                if (!stopped) return@launch
+                if (data.closeReceiverRegistered) {
+                    unregisterReceiver(data.closeReceiver)
+                    data.closeReceiverRegistered = false
                 }
                 // A restart keeps the notification, and so the foreground:
                 // dropping it would flash it away and leave the next start to

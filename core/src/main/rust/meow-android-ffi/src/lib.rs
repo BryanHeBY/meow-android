@@ -799,15 +799,23 @@ fn parse_mode_override(raw: &str) -> Option<TunnelMode> {
 pub extern "system" fn Java_io_github_madeye_meow_core_MeowCore_nativeStopEngine(
     _env: JNIEnv,
     _class: JClass,
-) {
-    stop_engine();
+) -> jboolean {
+    if stop_engine() {
+        JNI_TRUE
+    } else {
+        JNI_FALSE
+    }
 }
 
-fn stop_engine() {
+fn stop_engine() -> bool {
     // A probe holds a route snapshot, so it would keep dialing through the
     // stopped engine's proxies until its own budget ran out.
     probe::cancel_all();
-    tun2socks::stop();
+    if !tun2socks::stop() {
+        // The same worker handle is retained for a later join. Keep its
+        // native engine and socket owner alive until shutdown is confirmed.
+        return false;
+    }
     protect::clear();
     owner::clear();
     let mut engine = ENGINE.lock();
@@ -841,6 +849,7 @@ fn stop_engine() {
         meow_common::logbook::engine_stopped(meow_common::logbook::Stop::Requested("app"));
     }
     log_level::reset();
+    true
 }
 
 #[cfg(all(target_os = "android", feature = "zerotier"))]

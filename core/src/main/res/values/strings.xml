@@ -11,4 +11,5 @@
     <string name="notification_compact_traffic">%1$s · Total %2$s</string>
     <string name="notification_meow_totals">Meow total ↑ %1$s  ↓ %2$s</string>
     <string name="notification_connected_duration">Connected %1$s</string>
+    <string name="notification_stop_unconfirmed">VPN stop not yet confirmed. Retrying…</string>
 </resources>

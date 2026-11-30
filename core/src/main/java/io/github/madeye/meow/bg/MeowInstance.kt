@@ -233,14 +233,15 @@ class MeowInstance(profile: ClashProfile) {
         Timber.d("MeowInstance: tun2socks started")
     }
 
-    fun stop() {
+    suspend fun stop(): Boolean {
         networks?.stop()
         networks = null
         physicalNetwork = null
         meter = null
         controllerEndpoint = null
-        MeowCore.nativeStopEngine()
-        Timber.d("MeowInstance: engine stopped")
+        val stopped = withContext(Dispatchers.IO) { MeowCore.nativeStopEngine() }
+        if (stopped) Timber.d("MeowInstance: engine stopped")
+        return stopped
     }
 
     /** The session so far, or null until the engine is up. Any thread. */

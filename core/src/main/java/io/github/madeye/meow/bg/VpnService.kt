@@ -19,7 +19,6 @@ import io.github.madeye.meow.diagnostics.FaultProcess
 import io.github.madeye.meow.preference.DataStore
 import io.github.madeye.meow.preference.PerAppConfigStore
 import io.github.madeye.meow.repo.PerAppMode
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -105,18 +104,19 @@ class VpnService : BaseVpnService(), BaseService.Interface {
 
     override fun onRevoke() = stopRunner()
 
-    override suspend fun killProcesses(scope: CoroutineScope) = tunChanges.withLock {
+    override suspend fun killProcesses(): Boolean = tunChanges.withLock {
         underlying?.stop()
         underlying = null
         networkChanges?.stop()
         networkChanges = null
-        super.killProcesses(scope)
+        if (!super.killProcesses()) return@withLock false
         closeTun(conn)
         conn = null
         tunPlan = null
         overlayApplyUnknown = false
         meowForwarding = true
         data.setForwarding(0)
+        true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =

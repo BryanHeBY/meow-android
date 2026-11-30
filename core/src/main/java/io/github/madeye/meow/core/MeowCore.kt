@@ -82,7 +82,8 @@ object MeowCore {
     /** Profile IPv6 for the preview: 0 off, 1 on, -1 unset, -2 unreadable. */
     external fun nativeProfileIpv6(yaml: String): Int
 
-    external fun nativeStopEngine()
+    /** True only after the TUN worker and native engine have stopped. Off Main. */
+    external fun nativeStopEngine(): Boolean
     external fun nativeStartTun2Socks(
         vpnService: Any,
         fd: Int,
