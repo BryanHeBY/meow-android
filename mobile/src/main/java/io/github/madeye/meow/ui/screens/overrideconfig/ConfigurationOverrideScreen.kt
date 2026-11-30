@@ -291,15 +291,16 @@ private fun DnsInterceptionFields(
     }
     GlassCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         Column(Modifier.selectableGroup()) {
-            val default = if (global) R.string.override_dns_hijack_default else R.string.override_inherit_global
-            Choice(default, draft.dnsHijacking == null, enabled, Modifier.testTag("override_dns_hijack_default")) {
-                onEdit(draft.copy(dnsHijacking = null))
-            }
-            Choice(R.string.override_dns_hijack_on, draft.dnsHijacking == true, enabled, Modifier.testTag("override_dns_hijack_on")) {
-                onEdit(draft.copy(dnsHijacking = true))
-            }
-            Choice(R.string.override_dns_hijack_off, draft.dnsHijacking == false, enabled, Modifier.testTag("override_dns_hijack_off")) {
-                onEdit(draft.copy(dnsHijacking = false))
+            val selected = selectedDnsInterceptionChoice(global, draft.dnsHijacking)
+            for (choice in dnsInterceptionChoices(global)) {
+                val (label, tag) = when (choice) {
+                    DnsInterceptionChoice.Inherit -> R.string.override_inherit_global to "override_dns_hijack_default"
+                    DnsInterceptionChoice.On -> R.string.override_dns_hijack_on to "override_dns_hijack_on"
+                    DnsInterceptionChoice.Off -> R.string.override_dns_hijack_off to "override_dns_hijack_off"
+                }
+                Choice(label, choice == selected, enabled, Modifier.testTag(tag)) {
+                    if (choice != selected) onEdit(draft.copy(dnsHijacking = choice.overrideValue))
+                }
             }
         }
     }
