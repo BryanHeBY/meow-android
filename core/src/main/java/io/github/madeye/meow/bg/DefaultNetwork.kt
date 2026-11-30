@@ -3,6 +3,7 @@ package io.github.madeye.meow.bg
 import android.annotation.TargetApi
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -15,31 +16,48 @@ import timber.log.Timber
 /**
  * Reports the network the engine's sockets go out on each time it changes,
  * until [stop]: the system's default network, which for this app is the VPN
- * itself, so the best one that is not a VPN is tracked instead. A change of
- * the network's capabilities alone is not reported.
+ * itself, so the best one that is not a VPN is tracked instead. Same-handle
+ * link properties are separate from the network-selection callback.
  *
  * The registration per API level is shadowsocks-android's
  * `DefaultNetworkListener`, whose quirks it works around.
  */
 internal class DefaultNetwork(
     context: Context,
+    private val onSelected: (Network) -> Unit = {},
+    private val onLinks: (Network, LinkProperties) -> Unit = { _, _ -> },
     private val onNetwork: (Network?, NetworkCapabilities?) -> Unit,
 ) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+
+    @Volatile private var listening = false
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
         // Callbacks come one at a time, on the main looper (or, below API 26,
         // the system's connectivity thread).
         private var current: Network? = null
+        private var selected: Network? = null
 
         // Below API 26 a network's capabilities need not follow its
         // onAvailable, so it is read there.
         override fun onAvailable(network: Network) {
-            if (Build.VERSION.SDK_INT < 26) changed(network, connectivity.getNetworkCapabilities(network))
+            if (!listening) return
+            if (selected != network) onSelected(network)
+            selected = network
+            if (Build.VERSION.SDK_INT < 26) {
+                changed(network, connectivity.getNetworkCapabilities(network))
+                connectivity.getLinkProperties(network)?.let { onLinks(network, it) }
+            }
         }
 
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-            changed(network, capabilities)
+            if (listening && network == selected) changed(network, capabilities)
+        }
+
+        override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
+            // Android delivers the ordered payload after onAvailable. Do not
+            // re-query the framework here or accept the previous default.
+            if (listening && network == selected && network == current) onLinks(network, properties)
         }
 
         private fun changed(network: Network, capabilities: NetworkCapabilities?) {
@@ -51,9 +69,12 @@ internal class DefaultNetwork(
         override fun onLost(network: Network) {
             // The network handed over from can be reported lost after the
             // one that took over: that one still carries the traffic.
-            if (network != current) return
-            current = null
-            onNetwork(null, null)
+            if (!listening || network != selected) return
+            selected = null
+            if (current != null) {
+                current = null
+                onNetwork(null, null)
+            }
         }
     }
 
@@ -65,6 +86,7 @@ internal class DefaultNetwork(
 
     fun start() {
         val handler = Handler(Looper.getMainLooper())
+        listening = true
         try {
             when {
                 Build.VERSION.SDK_INT >= 31 -> registerBestMatching(handler)
@@ -74,6 +96,7 @@ internal class DefaultNetwork(
                 else -> connectivity.registerDefaultNetworkCallback(callback)
             }
         } catch (e: RuntimeException) {
+            listening = false
             // Too many requests for this uid, or an OEM refusal: the session
             // runs on without hearing of network changes.
             Timber.w(e, "DefaultNetwork: could not track the default network")
@@ -85,6 +108,7 @@ internal class DefaultNetwork(
         connectivity.registerBestMatchingNetworkCallback(request, callback, handler)
 
     fun stop() {
+        listening = false
         try {
             connectivity.unregisterNetworkCallback(callback)
         } catch (e: IllegalArgumentException) {
@@ -93,6 +117,20 @@ internal class DefaultNetwork(
         }
     }
 }
+
+internal fun LinkProperties.underlayLinks() = UnderlayLinks(
+    UnderlayLinks.Egress(
+        interfaceName,
+        linkAddresses.map { "${it.address.hostAddress}/${it.prefixLength}" }.toSet(),
+        routes.map { it.toString() }.toSet(),
+    ),
+    UnderlayLinks.Dns(
+        dnsServers.mapNotNull { it.hostAddress },
+        Build.VERSION.SDK_INT >= 28 && isPrivateDnsActive,
+        if (Build.VERSION.SDK_INT >= 28) privateDnsServerName else null,
+        domains,
+    ),
+)
 
 /** The transports a logbook entry names a network by, in that order. */
 internal fun NetworkCapabilities.transportNames(): List<String> = listOfNotNull(

@@ -106,8 +106,10 @@ class MeowInstance(profile: ClashProfile) {
     // Set once the engine is up, for the Statistics screen; see sessionStats.
     @Volatile private var meter: NetworkTrafficMeter? = null
     private var networks: DefaultNetwork? = null
-    @Volatile internal var physicalNetwork: Network? = null
-        private set
+    private val physicalPaths = PhysicalNetworkEpochs<Network>()
+    internal val physicalNetwork: Network? get() = physicalPaths.current?.network
+    internal fun directDnsPath(): PhysicalNetworkEpochs.Path<Network>? = physicalPaths.current
+    internal fun isCurrentDirectDnsPath(path: PhysicalNetworkEpochs.Path<Network>): Boolean = physicalPaths.isCurrent(path)
     internal var controllerEndpoint: ControllerEndpoint? = null
         private set
 
@@ -179,10 +181,14 @@ class MeowInstance(profile: ClashProfile) {
         }
         val meter = NetworkTrafficMeter(startedAt = System.currentTimeMillis())
         var outbound: Network? = null
-        networks = DefaultNetwork(context) { network, capabilities ->
-            physicalNetwork = network.takeIf {
+        networks = DefaultNetwork(
+            context,
+            onSelected = physicalPaths::selecting,
+            onLinks = { network, links -> physicalPaths.update(network, links.underlayLinks()) },
+        ) { network, capabilities ->
+            physicalPaths.select(network.takeIf {
                 capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true
-            }
+            })
             // Every network change also re-reads the zone: one that moves
             // the device to another is, more often than not, a trip.
             pushTimeZone()
@@ -234,9 +240,9 @@ class MeowInstance(profile: ClashProfile) {
     }
 
     suspend fun stop(): Boolean {
+        physicalPaths.retire()
         networks?.stop()
         networks = null
-        physicalNetwork = null
         meter = null
         controllerEndpoint = null
         val stopped = withContext(Dispatchers.IO) { MeowCore.nativeStopEngine() }

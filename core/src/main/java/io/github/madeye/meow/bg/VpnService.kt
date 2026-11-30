@@ -188,7 +188,9 @@ class VpnService : BaseVpnService(), BaseService.Interface {
     fun resolveDirectDns(query: ByteArray): ByteArray? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || isLockdownEnabled) return null
         if (query.size !in 12..4096) return null
-        val network = directNetwork ?: return null
+        val owner = data.meowInstance ?: return null
+        val path = owner.directDnsPath() ?: return null
+        val network = path.network
         val capabilities = connectivity.getNetworkCapabilities(network) ?: return null
         if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) return null
         val signal = CancellationSignal()
@@ -206,7 +208,9 @@ class VpnService : BaseVpnService(), BaseService.Interface {
                 },
             )
             val answer = result.get(3, TimeUnit.SECONDS)
-            answer.takeIf { !isLockdownEnabled && directNetwork == network }
+            answer.takeIf {
+                !isLockdownEnabled && data.meowInstance === owner && owner.isCurrentDirectDnsPath(path)
+            }
         } catch (_: Exception) {
             null
         } finally {
