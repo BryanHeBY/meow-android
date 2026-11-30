@@ -241,6 +241,36 @@ static TCP_DNS_CAP_LOG_LAST_MS: AtomicU64 = AtomicU64::new(0);
 /// reader outlives a swept (or flushed) session.
 const UDP_REPLY_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 
+static STACK_UDP_REPLY_DROP_LAST_MS: AtomicU64 = AtomicU64::new(0);
+static STACK_UDP_REPLY_FULL_LAST_MS: AtomicU64 = AtomicU64::new(0);
+
+/// The pinned lwIP adapter maps udp_sendto failures to ErrorKind::Other.
+/// They concern this datagram, not the lifetime of the counted stack owner.
+/// A future writer returning an explicit closed transport still fails closed.
+fn observe_stack_udp_reply(result: io::Result<()>) -> io::Result<()> {
+    match result {
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::BrokenPipe
+                    | io::ErrorKind::NotConnected
+                    | io::ErrorKind::UnexpectedEof
+                    | io::ErrorKind::ConnectionAborted
+            ) =>
+        {
+            Err(error)
+        }
+        Err(_) => {
+            warn_capped(
+                &STACK_UDP_REPLY_DROP_LAST_MS,
+                "tun2socks: lwIP could not write UDP reply; dropping datagram",
+            );
+            Ok(())
+        }
+        Ok(()) => Ok(()),
+    }
+}
+
 fn warn_capped(slot: &AtomicU64, msg: &str) {
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -513,6 +543,8 @@ async fn run_tun2socks(
     // mutate Rust queues and wakers through raw pointers. Keep all wrapper
     // polling and UDP writes on one task; detached tasks only own accepted
     // streams or proxy-side work.
+    let udp_writer_closed = tokio_util::sync::CancellationToken::new();
+    let signal_udp_writer_closed = udp_writer_closed.clone();
     let lwip_handle = tokio::spawn(async move {
         loop {
             tokio::select! {
@@ -602,17 +634,17 @@ async fn run_tun2socks(
                     if reply.generation.is_none_or(|gen| gen.is_cancelled()) {
                         continue;
                     }
-                    let packet = reply.packet;
-                    if udp_tx.send(&packet).is_err() {
-                        trace!("tun2socks: dropping undeliverable UDP DNS reply");
+                    if let Err(error) = observe_stack_udp_reply(udp_tx.send(&reply.packet)) {
+                        signal_udp_writer_closed.cancel();
+                        return Err(error);
                     }
                 }
                 msg = udp_reply_rx.recv() => {
                     match msg {
                         Some(msg) => {
-                            if let Err(e) = udp_tx.send(&msg) {
-                                logging::bridge_log(&format!("tun2socks: UDP reply send error: {}", e));
-                                break;
+                            if let Err(error) = observe_stack_udp_reply(udp_tx.send(&msg)) {
+                                signal_udp_writer_closed.cancel();
+                                return Err(error);
                             }
                         }
                         None => break,
@@ -620,6 +652,7 @@ async fn run_tun2socks(
                 }
             }
         }
+        Ok(())
     });
 
     let tun_writer = Arc::clone(&tun);
@@ -674,6 +707,7 @@ async fn run_tun2socks(
             let mut ready = tokio::select! {
                 biased;
                 _ = &mut stopped => break Ok(()),
+                _ = udp_writer_closed.cancelled() => break Ok(()),
                 command = recv_overlay_command(&mut overlay_control) => {
                     if let Some(command) = command {
                         handle_overlay_command(command, &mut overlay, &mut owner_lanes, &ingress, &overlay_out).await;
@@ -691,6 +725,7 @@ async fn run_tun2socks(
             let mut ready = tokio::select! {
                 biased;
                 _ = &mut stopped => break Ok(()),
+                _ = udp_writer_closed.cancelled() => break Ok(()),
                 ready = tun.readable() => match ready {
                     Ok(ready) => ready,
                     Err(e) => {
@@ -816,7 +851,7 @@ async fn run_tun2socks(
 
     abort_flow_tasks(&flow_tasks).await;
     drop(udp_reply_tx);
-    let _ = lwip_handle.await;
+    let stack = lwip_handle.await;
     abort_flow_tasks(&flow_tasks).await;
     tun_writer_handle.abort();
     let _ = tun_writer_handle.await;
@@ -828,7 +863,8 @@ async fn run_tun2socks(
         overlay_stats.summary()
     ));
     logging::bridge_log("tun2socks: exiting");
-    reader.map_err(io::Error::other)?
+    reader.map_err(io::Error::other)??;
+    stack.map_err(io::Error::other)?
 }
 
 #[cfg(all(target_os = "android", feature = "zerotier"))]
@@ -1581,36 +1617,54 @@ async fn relay_udp_replies(
     reply_tx: &mpsc::Sender<UdpDatagram>,
 ) {
     let forward = |payload| {
-        // Replies are activity too: refresh the NAT sweeper's idle clock.
+        // Replies are activity even if this individual datagram is dropped.
         session.touch();
-        reply_tx
-            .try_send(UdpDatagram {
-                payload,
-                src: app_dst,
-                dst: app_src,
-            })
-            .is_ok()
+        match reply_tx.try_send(UdpDatagram {
+            payload,
+            src: app_dst,
+            dst: app_src,
+        }) {
+            Ok(()) => true,
+            Err(mpsc::error::TrySendError::Full(_)) => {
+                warn_capped(
+                    &STACK_UDP_REPLY_FULL_LAST_MS,
+                    "tun2socks: stack UDP reply queue full; dropping datagram",
+                );
+                true
+            }
+            Err(mpsc::error::TrySendError::Closed(_)) => false,
+        }
     };
-    if let Some(conn) = session.conn.poll_packet_conn_ref() {
-        while let Ok(payload) = std::future::poll_fn(|cx| {
-            poll_native_udp_payload(cx, |cx, buf| conn.poll_read_packet(cx, buf))
-        })
-        .await
-        {
-            if !forward(payload) {
-                break;
+    let read = async {
+        if let Some(conn) = session.conn.poll_packet_conn_ref() {
+            while let Ok(payload) = std::future::poll_fn(|cx| {
+                poll_native_udp_payload(cx, |cx, buf| conn.poll_read_packet(cx, buf))
+            })
+            .await
+            {
+                if !forward(payload) {
+                    break;
+                }
+                tokio::task::consume_budget().await;
+            }
+        } else {
+            // Keep stream-framed reads alive through Full, retaining any
+            // partial state and a buffer sized for the full UDP payload.
+            let mut buf = vec![0; UDP_REPLY_CAPACITY];
+            while let Ok((n, _)) = session.conn.read_packet(&mut buf).await {
+                if !forward(buf[..n].to_vec()) {
+                    break;
+                }
+                tokio::task::consume_budget().await;
             }
         }
-    } else {
-        // An asynchronous stream-framed read may keep partial state and
-        // borrow its own buffer across await. Keep it in place and sized
-        // for the full UDP payload, as on the native path.
-        let mut buf = vec![0; UDP_REPLY_CAPACITY];
-        while let Ok((n, _)) = session.conn.read_packet(&mut buf).await {
-            if !forward(buf[..n].to_vec()) {
-                break;
-            }
-        }
+    };
+    tokio::select! {
+        biased;
+        // Once the owner is closed, this reader and its NAT session retire.
+        // No other task will reuse a stream-framed read cancelled here.
+        _ = reply_tx.closed() => {}
+        () = read => {}
     }
 }
 
@@ -1792,9 +1846,16 @@ mod tests {
 
     #[tokio::test]
     async fn native_reply_scratch_releases_on_pending_and_copies_large_datagrams() {
-        let first = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
-        let second = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
-        let sender = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        const PHASE_TIMEOUT: Duration = Duration::from_secs(2);
+        let bind = |phase: &'static str| async move {
+            tokio::time::timeout(PHASE_TIMEOUT, tokio::net::UdpSocket::bind("127.0.0.1:0"))
+                .await
+                .unwrap_or_else(|_| panic!("bind {phase} timed out"))
+                .unwrap_or_else(|error| panic!("bind {phase} failed: {error}"))
+        };
+        let first = bind("first receiver").await;
+        let second = bind("second receiver").await;
+        let sender = bind("sender").await;
         let recv = |socket: &tokio::net::UdpSocket, cx: &mut Context<'_>| {
             poll_native_udp_payload(cx, |cx, bytes| {
                 let mut buf = ReadBuf::new(bytes);
@@ -1810,16 +1871,31 @@ mod tests {
         let mut first_read = std::future::poll_fn(|cx| recv(&first, cx));
         assert!(futures::poll!(&mut first_read).is_pending());
         let payload = vec![0xa5; 65_507];
-        sender
-            .send_to(&payload, second.local_addr().unwrap())
+        let sent = tokio::time::timeout(
+            PHASE_TIMEOUT,
+            sender.send_to(&payload, second.local_addr().unwrap()),
+        )
+        .await
+        .expect("send near-max reply to second receiver timed out")
+        .expect("send near-max reply to second receiver");
+        assert_eq!(sent, payload.len());
+        let got = tokio::time::timeout(PHASE_TIMEOUT, std::future::poll_fn(|cx| recv(&second, cx)))
             .await
-            .unwrap();
-        let got = std::future::poll_fn(|cx| recv(&second, cx)).await.unwrap();
-        sender
-            .send_to(b"next", first.local_addr().unwrap())
+            .expect("receive near-max reply on second receiver timed out")
+            .expect("receive near-max reply on second receiver");
+        let sent = tokio::time::timeout(
+            PHASE_TIMEOUT,
+            sender.send_to(b"next", first.local_addr().unwrap()),
+        )
+        .await
+        .expect("send follow-up reply to first receiver timed out")
+        .expect("send follow-up reply to first receiver");
+        assert_eq!(sent, b"next".len());
+        let first_payload = tokio::time::timeout(PHASE_TIMEOUT, first_read)
             .await
-            .unwrap();
-        assert_eq!(first_read.await.unwrap(), b"next");
+            .expect("receive follow-up reply on first receiver timed out")
+            .expect("receive follow-up reply on first receiver");
+        assert_eq!(first_payload, b"next");
         assert_eq!(got, payload);
     }
 
@@ -1955,6 +2031,101 @@ mod tests {
         fn close(&self) -> meow_common::Result<()> {
             Ok(())
         }
+    }
+
+    #[test]
+    fn a_datagram_write_failure_does_not_end_the_stack_owner() {
+        for kind in [io::ErrorKind::WouldBlock, io::ErrorKind::Other] {
+            assert!(observe_stack_udp_reply(Err(kind.into())).is_ok());
+            assert!(observe_stack_udp_reply(Ok(())).is_ok());
+        }
+        let closed = observe_stack_udp_reply(Err(io::ErrorKind::BrokenPipe.into()));
+        assert_eq!(closed.unwrap_err().kind(), io::ErrorKind::BrokenPipe);
+    }
+
+    struct GatedReplyConn {
+        packets: Mutex<mpsc::Receiver<Vec<u8>>>,
+        read: mpsc::UnboundedSender<usize>,
+    }
+
+    #[async_trait::async_trait]
+    impl meow_common::ProxyPacketConn for GatedReplyConn {
+        async fn read_packet(&self, buf: &mut [u8]) -> meow_common::Result<(usize, SocketAddr)> {
+            let packet = std::future::poll_fn(|cx| self.packets.lock().poll_recv(cx))
+                .await
+                .ok_or_else(|| io::Error::from(io::ErrorKind::BrokenPipe))?;
+            let len = packet.len();
+            buf[..len].copy_from_slice(&packet);
+            let _ = self.read.send(len);
+            Ok((len, "127.0.0.1:53".parse().unwrap()))
+        }
+
+        async fn write_packet(&self, _: &[u8], _: &SocketAddr) -> meow_common::Result<usize> {
+            unreachable!("reply-only test connection")
+        }
+
+        fn local_addr(&self) -> meow_common::Result<SocketAddr> {
+            Ok("127.0.0.1:40000".parse().unwrap())
+        }
+
+        fn close(&self) -> meow_common::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn full_udp_reply_queue_drops_only_one_datagram_and_closure_retires_the_flow() {
+        let (packets, inbound) = mpsc::channel(1);
+        let (read, mut read_receipt) = mpsc::unbounded_channel();
+        let session = UdpSession::new(
+            Box::new(GatedReplyConn {
+                packets: Mutex::new(inbound),
+                read,
+            }),
+            Arc::from("test"),
+        );
+        let app_src = "172.19.0.2:40000".parse().unwrap();
+        let app_dst = "198.51.100.1:443".parse().unwrap();
+        let (tx, mut rx) = mpsc::channel(1);
+        tx.try_send(UdpDatagram {
+            payload: vec![1],
+            src: app_dst,
+            dst: app_src,
+        })
+        .unwrap_or_else(|_| panic!("queue must start empty"));
+        let relay = tokio::spawn(async move {
+            relay_udp_replies(&session, app_src, app_dst, &tx).await;
+        });
+        packets.send(vec![2, 2]).await.unwrap();
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(2), read_receipt.recv())
+                .await
+                .unwrap(),
+            Some(2)
+        );
+        assert_eq!(rx.try_recv().unwrap().payload, vec![1]);
+        assert!(rx.try_recv().is_err(), "the full queue does not grow");
+        assert!(
+            !relay.is_finished(),
+            "queue pressure cannot retire this NAT reader"
+        );
+
+        packets.send(vec![3, 3, 3]).await.unwrap();
+        let later = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(later.payload, vec![3, 3, 3]);
+        assert_eq!((later.src, later.dst), (app_dst, app_src));
+
+        // Keep the upstream payload source open and idle. Closing only the
+        // local stack writer must still wake and retire the stalled relay.
+        drop(rx);
+        tokio::time::timeout(Duration::from_secs(2), relay)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(packets.is_closed());
     }
 
     #[tokio::test]
