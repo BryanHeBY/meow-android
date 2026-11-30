@@ -17,6 +17,40 @@ class PhysicalNetworkEpochsTest {
     )
 
     @Test
+    fun onlyAcceptedEgressChangesDispatchTheCurrentRunReset() {
+        val resets = mutableListOf<String>()
+        var accepted = true
+        val observed = PhysicalNetworkEpochs<String>(
+            onEgressChanged = { resets += it },
+            publishRevision = { _, _ -> accepted },
+        )
+        observed.select("wifi")
+        observed.update("wifi", links())
+        observed.update("wifi", links(servers = emptyList()))
+        observed.update("wifi", links())
+        assertTrue(resets.isEmpty())
+
+        observed.update("wifi", links(gateway = "192.0.2.254"))
+        observed.update("wifi", links(gateway = "192.0.2.254"))
+        assertEquals(listOf("wifi"), resets)
+
+        observed.select(null)
+        observed.select("wifi")
+        assertEquals(listOf("wifi", "wifi"), resets)
+
+        accepted = false
+        observed.update("wifi", links())
+        observed.update("wifi", links(gateway = "192.0.2.254"))
+        observed.select("cell")
+        assertEquals(listOf("wifi", "wifi"), resets)
+        observed.retire()
+        accepted = true
+        observed.select("wifi")
+        observed.update("wifi", links())
+        assertEquals(listOf("wifi", "wifi"), resets)
+    }
+
+    @Test
     fun dnsOnlyChangesRejectLateRepliesWithoutReplacingEgress() {
         val observed = PhysicalNetworkEpochs<String>()
         assertEquals(UnderlayChange.Initial, observed.select("wifi"))
