@@ -569,8 +569,8 @@ async fn start_engine_async(
             Some(addr),
             Some(secret),
             meow_config::ApiCorsConfig::default(),
-            // No config path: the app restarts the engine to apply a config,
-            // and `PUT /configs` must not persist into the stripped copy.
+            // No persistence path: the app restarts the engine to apply a
+            // profile. The policy below also protects the running config.
             None,
             Arc::clone(&raw_config),
             log_tx.clone(),
@@ -585,7 +585,8 @@ async fn start_engine_async(
             config.provider_dialer_registry.clone(),
             // No embedded NTP supervisor in the Android service.
             None,
-        );
+        )
+        .with_managed_effective_config();
         if let Some(prepared) = &controller_geoip {
             server.with_managed_fallback_geoip(prepared.clone())
         } else {
