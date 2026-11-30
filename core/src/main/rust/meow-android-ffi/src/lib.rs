@@ -100,6 +100,8 @@ pub(crate) fn get_runtime() -> &'static tokio::runtime::Runtime {
 
 pub(crate) struct EngineState {
     pub(crate) tunnel: Tunnel,
+    /// Authority to publish the process host resolver for this run only.
+    host_resolver_lease: meow_common::HostResolverLease,
     /// Whether the VPN routes IPv6 into the TUN (see `engine::tun_ipv6`).
     tun_ipv6: bool,
     /// The profile and published state for live DNS settings.
@@ -296,6 +298,7 @@ fn start_engine_with_prepared_policy(
     )) {
         Ok((state, app_port)) => {
             logging::bridge_log("start_engine: engine started successfully");
+            *DNS_RESOLVER.write() = Some(state.tunnel.resolver_slot());
             *engine = Some(state);
             i32::from(app_port)
         }
@@ -480,22 +483,26 @@ async fn start_engine_async(
     // protected outbound socket would then try to dial a non-routable
     // `28.0.0.0/8` address. `proxy_resolver` is the config's
     // `proxy-server-nameserver` pool, used for proxy-server hostnames when set.
-    // Unconditional, as meow-app does on the VPN platforms.
-    meow_common::set_host_resolver(Arc::new(
+    // Unconditional, as meow-app does on the VPN platforms. Claim it for this
+    // run rather than replacing a pre-existing owner; any failure drops the
+    // lease, and every subsequent DNS publication must use the same authority.
+    let host_resolver_lease = meow_common::HostResolverLease::claim(Arc::new(
         meow_dns::ResolverHostHook::new_with_proxy_resolver(
             Arc::clone(&config.dns.resolver),
             config.dns.proxy_resolver.clone(),
         ),
-    ));
-
-    *DNS_RESOLVER.write() = Some(Arc::clone(&config.dns.resolver_slot));
+    ))?;
 
     // Same startup order as meow-app's `run`: share the config's resolver
     // slot, install the provider dialer registry before the first
     // `update_routing` (provider nodes resolve `dialer-proxy` against it),
     // then publish the routing table in one step.
     let raw_config = Arc::new(RwLock::new(config.raw.clone()));
-    let tunnel = Tunnel::new_with_slot(Arc::clone(&config.dns.resolver_slot));
+    let mut tunnel = Tunnel::new_with_slot(Arc::clone(&config.dns.resolver_slot));
+    anyhow::ensure!(
+        tunnel.set_host_resolver_publisher(host_resolver_lease.publisher()),
+        "a new tunnel already has a host resolver publisher"
+    );
     tunnel.set_dns_outbound_cell(config.provider_dns_cell.clone());
     tunnel.set_dialer_registry(config.provider_dialer_registry.clone());
     tunnel.set_mode(config.general.mode);
@@ -641,6 +648,7 @@ async fn start_engine_async(
     Ok((
         EngineState {
             tunnel,
+            host_resolver_lease,
             tun_ipv6,
             live_dns,
             proxy_providers,
@@ -828,6 +836,10 @@ fn stop_engine() -> bool {
     // would otherwise install its resolver after this.
     *DNS_RESOLVER.write() = None;
     if let Some(state) = engine.take() {
+        // The TUN stop above acknowledged shutdown. Revoke this run before
+        // joining its controller tasks, so a late publish cannot re-install
+        // its hook, and keep ENGINE held until teardown has finished.
+        drop(state.host_resolver_lease);
         if let Some(controllers) = &state.controllers {
             controllers.app_controller.stop();
         }
@@ -1294,6 +1306,67 @@ mod tests {
         );
         assert!(!unified_delay());
         assert!(tcp_concurrent());
+    }
+
+    #[test]
+    fn host_resolver_lease_keeps_failed_and_retired_runs_from_publishing() {
+        use super::*;
+
+        let _serial = test_support::SERIAL.lock();
+        let root = std::env::temp_dir().join(format!("meow-resolver-lease-{}", std::process::id()));
+        let home = root.join("meow");
+        std::fs::create_dir_all(&home).unwrap();
+        *HOME_DIR.lock() = Some(home.to_str().unwrap().into());
+        struct Cleanup(std::path::PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                stop_engine();
+                *HOME_DIR.lock() = None;
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _cleanup = Cleanup(root);
+        std::fs::write(
+            home.join("config.yaml"),
+            "logbook: {enable: false}\nrules: ['MATCH,DIRECT']\n",
+        )
+        .unwrap();
+
+        let start = || start_engine(None, None, engine::DnsUpstreams::Builtin, 51, false);
+        assert_eq!(start(), 0, "{}", get_error());
+        let stale = engine::tunnel().unwrap();
+        let first = meow_common::host_resolver().unwrap();
+        let replacement: Arc<dyn meow_common::HostResolver> = Arc::new(
+            meow_dns::ResolverHostHook::new_with_proxy_resolver(stale.resolver(), None),
+        );
+        stale.publish_host_resolver(Some(Arc::clone(&replacement)));
+        assert!(Arc::ptr_eq(
+            &meow_common::host_resolver().unwrap(),
+            &replacement
+        ));
+
+        assert!(stop_engine());
+        assert!(DNS_RESOLVER.read().is_none());
+        assert!(meow_common::host_resolver().is_none());
+        stale.publish_host_resolver(Some(Arc::clone(&replacement)));
+        assert!(meow_common::host_resolver().is_none());
+
+        let foreign = meow_common::HostResolverLease::claim(Arc::clone(&first)).unwrap();
+        assert_eq!(start(), -1, "a foreign resolver owner must not be replaced");
+        assert!(engine::tunnel().is_none());
+        assert!(DNS_RESOLVER.read().is_none());
+        assert!(Arc::ptr_eq(&meow_common::host_resolver().unwrap(), &first));
+        drop(foreign);
+
+        assert_eq!(start(), 0, "{}", get_error());
+        let current = meow_common::host_resolver().unwrap();
+        assert!(!Arc::ptr_eq(&current, &replacement));
+        stale.publish_host_resolver(None);
+        stale.publish_host_resolver(Some(replacement));
+        assert!(Arc::ptr_eq(
+            &meow_common::host_resolver().unwrap(),
+            &current
+        ));
     }
 
     #[test]
