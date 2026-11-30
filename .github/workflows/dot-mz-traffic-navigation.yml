@@ -1,0 +1,58 @@
+name: MeowZ traffic navigation JVM validation
+on:
+  push:
+    branches: [dot-validation/mz-traffic-navigation]
+permissions:
+  contents: read
+jobs:
+  traffic-navigation:
+    if: github.repository == 'BryanHeBY/meow-android' && github.ref == 'refs/heads/dot-validation/mz-traffic-navigation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Exact product source and workflow-only child
+        run: |
+          test "$(git rev-parse HEAD^)" = c7ee5f3840dd9f7658ca1c6ebfe2884a8985a9f7
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/dot-mz-traffic-navigation.yml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - name: Install Android SDK test platform
+        run: |
+          echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+      - name: Verify JVM-only task graph, then run targeted tests
+        shell: bash
+        run: |
+          args=(-PTARGET_ABI=arm64 -PCARGO_PROFILE=debug -PZEROTIER=false :mobile:testDebugUnitTest
+            --tests io.github.madeye.meow.ui.nav.TrafficNavigationTest
+            --tests io.github.madeye.meow.ui.screens.trafficdetails.TrafficDetailsViewModelTest)
+          bash tools/gradle-ci.sh "${args[@]}" --dry-run | tee /tmp/mz-traffic-plan
+          if grep -Ei '^:[^[:space:]]*(cargoBuild|mergeDebugJniLibFolders|externalNativeBuild|validateSigning|assembleDebug|packageDebug)([[:space:]]|$)' /tmp/mz-traffic-plan; then
+            echo 'Unexpected non-JVM task; refusing to run the graph'
+            exit 1
+          fi
+          grep -F ':mobile:testDebugUnitTest' /tmp/mz-traffic-plan
+          bash tools/gradle-ci.sh "${args[@]}"
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          expected = {
+              "io.github.madeye.meow.ui.nav.TrafficNavigationTest": 3,
+              "io.github.madeye.meow.ui.screens.trafficdetails.TrafficDetailsViewModelTest": None,
+          }
+          for name, want in expected.items():
+              f = Path("mobile/build/test-results/testDebugUnitTest") / f"TEST-{name}.xml"
+              result = ET.parse(f).getroot()
+              count = int(result.attrib["tests"])
+              assert count == want if want is not None else count > 0
+              assert all(int(result.attrib[k]) == 0 for k in ("failures", "errors", "skipped"))
+              print(f"{name}: {count} passed")
+          PY
