@@ -11,7 +11,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
@@ -121,6 +126,7 @@ internal fun ConfigurationOverrideRoute(
             } else if (form != null) {
                 val page = advanced
                 if (page == null) {
+                    DnsInterceptionFields(form.draft, global, !saving, viewModel::edit)
                     form.draftDns?.let {
                         DnsOverrideFields(it, form, profile, dnsStatus, viewModel::editDns) { viewModel.saveDns(profile?.id) }
                     }
@@ -217,22 +223,20 @@ private fun OverrideFields(
         }
     }
 
-    SectionHeader(stringResource(R.string.override_dns_hijack))
-    GlassCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-        Text(stringResource(R.string.override_dns_hijack_detail), style = MaterialTheme.typography.bodySmall)
-        Column(Modifier.selectableGroup()) {
-            val default = if (global) R.string.override_dns_hijack_default else R.string.override_inherit_global
-            Choice(default, draft.dnsHijacking == null, enabled) { onEdit(draft.copy(dnsHijacking = null)) }
-            Choice(R.string.override_dns_hijack_on, draft.dnsHijacking == true, enabled) { onEdit(draft.copy(dnsHijacking = true)) }
-            Choice(R.string.override_dns_hijack_off, draft.dnsHijacking == false, enabled, Modifier.testTag("override_dns_hijack_off")) {
-                onEdit(draft.copy(dnsHijacking = false))
-            }
-        }
-    }
-
     SectionHeader(stringResource(R.string.override_preview))
     GlassCard {
         if (global) profile?.let { Text(it.name, style = MaterialTheme.typography.titleSmall) }
+        effective?.let {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(R.string.override_dns_hijack),
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                val status = if (it.interceptsPlainDns) R.string.override_dns_hijack_on else R.string.override_dns_hijack_off
+                Text(stringResource(status), style = MaterialTheme.typography.bodySmall)
+            }
+        }
         val ipv6 = when (effective?.ipv6) {
             null -> R.string.override_failed
             Ipv6Override.FORCE_ON -> R.string.override_ipv6_on
@@ -249,8 +253,6 @@ private fun OverrideFields(
         effective?.let {
             val quic = if (it.blocksAppUdp443) R.string.override_quic_block else R.string.override_quic_allow
             Text(stringResource(quic), style = MaterialTheme.typography.bodySmall)
-            val dnsHijack = if (it.interceptsPlainDns) R.string.override_dns_hijack_on else R.string.override_dns_hijack_off
-            Text(stringResource(dnsHijack), style = MaterialTheme.typography.bodySmall)
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -261,6 +263,63 @@ private fun OverrideFields(
         Button(onClick = onSave, enabled = form.canSave(OverrideSection.MAIN), modifier = Modifier.testTag("save_configuration_override")) {
             Text(stringResource(R.string.common_save))
         }
+    }
+}
+
+@Composable
+private fun DnsInterceptionFields(
+    draft: ConfigurationOverride,
+    global: Boolean,
+    enabled: Boolean,
+    onEdit: (ConfigurationOverride) -> Unit,
+) {
+    var showHelp by rememberSaveable { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().testTag("override_dns_hijack_heading"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SectionHeader(
+            stringResource(R.string.override_dns_hijack),
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        IconButton(
+            onClick = { showHelp = true },
+            modifier = Modifier.testTag("override_dns_hijack_help"),
+        ) {
+            Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.override_dns_hijack_help))
+        }
+    }
+    GlassCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+        Column(Modifier.selectableGroup()) {
+            val default = if (global) R.string.override_dns_hijack_default else R.string.override_inherit_global
+            Choice(default, draft.dnsHijacking == null, enabled, Modifier.testTag("override_dns_hijack_default")) {
+                onEdit(draft.copy(dnsHijacking = null))
+            }
+            Choice(R.string.override_dns_hijack_on, draft.dnsHijacking == true, enabled, Modifier.testTag("override_dns_hijack_on")) {
+                onEdit(draft.copy(dnsHijacking = true))
+            }
+            Choice(R.string.override_dns_hijack_off, draft.dnsHijacking == false, enabled, Modifier.testTag("override_dns_hijack_off")) {
+                onEdit(draft.copy(dnsHijacking = false))
+            }
+        }
+    }
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text(stringResource(R.string.override_dns_hijack)) },
+            text = {
+                Text(
+                    stringResource(R.string.override_dns_hijack_detail),
+                    modifier = Modifier.testTag("override_dns_hijack_detail"),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showHelp = false },
+                    modifier = Modifier.testTag("override_dns_hijack_help_close"),
+                ) { Text(stringResource(R.string.common_close)) }
+            },
+        )
     }
 }
 

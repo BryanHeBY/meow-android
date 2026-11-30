@@ -2,12 +2,14 @@ package io.github.madeye.meow
 
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.semantics.SemanticsProperties
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -29,6 +31,30 @@ class ConfigurationOverrideNavigationTest {
         for (mode in listOf("inherit", "rule", "global", "direct")) {
             compose.onNodeWithTag("advanced_route_mode_$mode").assertIsEnabled()
         }
+    }
+
+    @Test
+    fun globalDnsInterceptionIsFirstAndKeepsDetailsBehindHelp() {
+        compose.onNodeWithTag("tab_settings").performClick()
+        compose.onNodeWithTag("configuration_override").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag("override_dns_hijack_heading").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val heading = compose.onNodeWithTag("override_dns_hijack_heading", useUnmergedTree = true)
+        val ipv6 = compose.onNodeWithTag("override_ipv6_force_on")
+        val headingY = heading.fetchSemanticsNode().positionInRoot.y
+        assertTrue(headingY < ipv6.fetchSemanticsNode().positionInRoot.y)
+        assertTrue(headingY < compose.onNodeWithTag("dns_mode").fetchSemanticsNode().positionInRoot.y)
+
+        compose.onNodeWithTag("override_dns_hijack_detail").assertDoesNotExist()
+        compose.onNodeWithTag("override_dns_hijack_help").performScrollTo().performClick()
+        compose.onNodeWithTag("override_dns_hijack_detail").assertExists()
+        compose.onNodeWithTag("override_dns_hijack_help_close").performClick()
+        compose.onNodeWithTag("override_dns_hijack_detail").assertDoesNotExist()
+
+        compose.onNodeWithTag("override_dns_hijack_off").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("override_dns_hijack_default").performScrollTo().performClick().assertIsSelected()
     }
 
     @Test
