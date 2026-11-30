@@ -105,6 +105,36 @@ class PhysicalNetworkEpochsTest {
     }
 
     @Test
+    fun identicalLinksAfterSameHandleReconnectDoNotResurrectRetiredGeneration() {
+        var accept = true
+        val notices = mutableListOf<Pair<Long, Boolean>>()
+        val observed = PhysicalNetworkEpochs<String> { revision, available ->
+            notices += revision to available
+            accept
+        }
+        val unchangedLinks = links()
+        assertEquals(UnderlayChange.Initial, observed.select("wifi"))
+        assertEquals(UnderlayChange.Unchanged, observed.update("wifi", unchangedLinks))
+        val retired = requireNotNull(observed.current)
+        assertEquals(UnderlayChange.Lost, observed.select(null))
+        assertNull(observed.current)
+
+        accept = false
+        assertEquals(UnderlayChange.Egress, observed.select("wifi"))
+        assertNull(observed.current)
+        assertFalse(observed.isCurrent(retired))
+
+        accept = true
+        assertEquals(UnderlayChange.Unchanged, observed.update("wifi", unchangedLinks))
+        val recovered = requireNotNull(observed.current)
+        assertEquals(retired.egressEpoch + 2, recovered.egressEpoch)
+        assertFalse(observed.isCurrent(retired))
+        assertEquals(UnderlayChange.Unchanged, observed.update("wifi", unchangedLinks))
+        assertTrue(observed.isCurrent(recovered))
+        assertEquals(listOf(1L to true, 2L to false, 3L to true, 4L to true), notices)
+    }
+
+    @Test
     fun anotherHandleAndAnotherRunNeverAcceptStaleResults() {
         val oldRun = PhysicalNetworkEpochs<String>()
         oldRun.select("a")
