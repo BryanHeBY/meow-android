@@ -110,10 +110,32 @@ mod tests {
             tracing_subscriber::registry().with(LogBroadcastLayer { tx }.with_filter(layer));
         tracing::subscriber::with_default(subscriber, || {
             fn messages() {
-                tracing::debug!("fixture debug");
-                tracing::info!("fixture info");
-                tracing::warn!("fixture warning");
-                tracing::error!("fixture error");
+                // The app enables tracing/log-always. With a process-global
+                // LogTracer installed, the event macros also emit a log record
+                // that re-enters this scoped subscriber. Exercise this layer's
+                // reload and rollback with one native event per level.
+                macro_rules! emit {
+                    ($level:expr) => {{
+                        use tracing::callsite::Callsite as _;
+                        let site = tracing::callsite! {
+                            name: "fixture log level",
+                            kind: tracing::metadata::Kind::EVENT,
+                            level: $level,
+                            fields:
+                        };
+                        let meta = site.metadata();
+                        let values = meta.fields().value_set_all(&[]);
+                        tracing::dispatcher::get_default(|dispatch| {
+                            if dispatch.enabled(meta) {
+                                dispatch.event(&tracing::Event::new(meta, &values));
+                            }
+                        });
+                    }};
+                }
+                emit!(tracing::Level::DEBUG);
+                emit!(tracing::Level::INFO);
+                emit!(tracing::Level::WARN);
+                emit!(tracing::Level::ERROR);
             }
             let mut expect = |levels: &[LogLevel]| {
                 assert_eq!(
