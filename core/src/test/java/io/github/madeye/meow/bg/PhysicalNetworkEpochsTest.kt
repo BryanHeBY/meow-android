@@ -75,6 +75,36 @@ class PhysicalNetworkEpochsTest {
     }
 
     @Test
+    fun pendingPublicationAlreadyFencesThePreviousDnsPath() {
+        lateinit var observed: PhysicalNetworkEpochs<String>
+        var previous: PhysicalNetworkEpochs.Path<String>? = null
+        val notices = mutableListOf<Pair<Long, Boolean>>()
+        observed = PhysicalNetworkEpochs { revision, available ->
+            // This fake runs at the synchronous JNI boundary, before its ACK.
+            // The VPN's late-reply check uses the same lock-free reads.
+            assertNull(observed.current)
+            previous?.let { assertFalse(observed.isCurrent(it)) }
+            notices += revision to available
+            true
+        }
+        observed.select("wifi")
+        observed.update("wifi", links())
+        previous = requireNotNull(observed.current)
+        assertEquals(UnderlayChange.DnsOnly, observed.update("wifi", links(servers = emptyList())))
+        val wifi = requireNotNull(observed.current)
+        assertEquals(requireNotNull(previous).egressEpoch, wifi.egressEpoch)
+
+        previous = wifi
+        observed.selecting("cell")
+        assertNull(observed.current)
+        assertEquals(UnderlayChange.Egress, observed.select("cell"))
+        previous = requireNotNull(observed.current)
+        observed.retire()
+        assertNull(observed.current)
+        assertEquals(listOf(1L to true, 2L to true, 3L to false, 4L to true, 5L to false), notices)
+    }
+
+    @Test
     fun anotherHandleAndAnotherRunNeverAcceptStaleResults() {
         val oldRun = PhysicalNetworkEpochs<String>()
         oldRun.select("a")

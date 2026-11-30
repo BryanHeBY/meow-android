@@ -73,6 +73,9 @@ internal class PhysicalNetworkEpochs<N : Any>(
 
     private fun publish(network: N?) {
         // Native must accept this revision before it can see a reply on it.
+        // Java DNS callbacks read current without taking this monitor. Fence
+        // the old path before the synchronous native publication can block.
+        current = null
         val revision = ++dnsEpoch
         val accepted = publishRevision(revision, network != null)
         current = network?.takeIf { accepted }?.let { Path(it, egressEpoch, revision, owner) }
