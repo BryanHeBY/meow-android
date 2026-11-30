@@ -13,10 +13,12 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Exact product source and workflow-only child
         run: |
-          test "$(git rev-parse HEAD^)" = c7ee5f3840dd9f7658ca1c6ebfe2884a8985a9f7
+          test "$(git rev-parse HEAD^)" = 0a93e6aeca44949040431f45af7304e13b81c668
+          test "$(git rev-parse HEAD^^)" = c7ee5f3840dd9f7658ca1c6ebfe2884a8985a9f7
+          test "$(git diff --name-only HEAD^^ HEAD)" = .github/workflows/dot-mz-traffic-navigation.yml
           test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/dot-mz-traffic-navigation.yml
       - uses: actions/setup-java@v4
         with:
@@ -27,7 +29,8 @@ jobs:
           cache-read-only: true
       - name: Install Android SDK test platform
         run: |
-          echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "ndk;27.0.12077973" "cmake;3.22.1"
       - name: Verify JVM-only task graph, then run targeted tests
         shell: bash
         run: |
