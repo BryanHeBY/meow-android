@@ -66,10 +66,10 @@ import io.github.madeye.meow.R
 import io.github.madeye.meow.api.ControllerStatus
 import io.github.madeye.meow.bg.BaseService
 import io.github.madeye.meow.traffic.TrafficGroup
-import io.github.madeye.meow.traffic.TrafficRow
 import io.github.madeye.meow.ui.components.MeowScaffold
 import io.github.madeye.meow.ui.nav.Dest
 import io.github.madeye.meow.ui.nav.TABS
+import io.github.madeye.meow.ui.nav.trafficDrillDown
 import io.github.madeye.meow.ui.screens.connections.ConnectionDetailScreen
 import io.github.madeye.meow.ui.screens.connections.ConnectionDetailViewModel
 import io.github.madeye.meow.ui.screens.connections.ConnectionsActions
@@ -121,8 +121,6 @@ import io.github.madeye.meow.ui.screens.subscribe.copyName
 import io.github.madeye.meow.ui.screens.subscribe.messageRes
 import io.github.madeye.meow.ui.screens.trafficdetails.TrafficDetailsActions
 import io.github.madeye.meow.ui.screens.trafficdetails.TrafficDetailsScreen
-import io.github.madeye.meow.ui.screens.trafficdetails.TrafficFilter
-import io.github.madeye.meow.ui.screens.trafficdetails.TrafficPeriod
 import io.github.madeye.meow.ui.screens.trafficdetails.trafficRowName
 import io.github.madeye.meow.ui.screens.utility.UtilityScreen
 import io.github.madeye.meow.ui.screens.yaml.YamlEditorActions
@@ -533,7 +531,7 @@ private fun HomeRoute(
             onTopTrafficGroup = topTraffic::onGroupChange,
             onOpenTraffic = { group -> onOpenTraffic(Dest.Traffic(by = group.name)) },
             onOpenTrafficRow = { group, row ->
-                narrowed(topTraffic.filter, topTrafficState.period, group, row)?.let(onOpenTraffic)
+                trafficDrillDown(topTraffic.filter, topTrafficState.period, group, row.name)?.let(onOpenTraffic)
             },
         )
     }
@@ -859,7 +857,7 @@ private fun TrafficRoute(route: Dest.Traffic, onOpen: (Dest.TrafficDetails) -> U
             contentPadding = padding,
             onPeriodChange = details::onPeriodChange,
             onGroupChange = details::onGroupChange,
-            onOpen = { group, row -> narrowed(details.filter, detailsState.period, group, row)?.let(onOpen) },
+            onOpen = { group, row -> trafficDrillDown(details.filter, detailsState.period, group, row.name)?.let(onOpen) },
         )
     }
 }
@@ -886,35 +884,11 @@ private fun TrafficDetailsRoute(
             contentPadding = padding,
             onPeriodChange = viewModel::onPeriodChange,
             onGroupChange = viewModel::onGroupChange,
-            onOpen = { group, row -> narrowed(filter, state.period, group, row)?.let(onOpen) },
+            onOpen = { group, row -> trafficDrillDown(filter, state.period, group, row.name)?.let(onOpen) },
             filter = filter,
             opened = opened,
         )
     }
-}
-
-/**
- * The page a ledger [row] of [group] opens: [filter] narrowed to it, in
- * the same [period], grouped by the first grouping left; null when none
- * is left.
- */
-private fun narrowed(
-    filter: TrafficFilter,
-    period: TrafficPeriod,
-    group: TrafficGroup,
-    row: TrafficRow,
-): Dest.TrafficDetails? {
-    val narrowed = filter.with(group, row.name)
-    val next = narrowed.groups.firstOrNull() ?: return null
-    return Dest.TrafficDetails(
-        period = period.name,
-        by = next.name,
-        host = narrowed.host,
-        app = narrowed.app,
-        policy = narrowed.policy,
-        network = narrowed.network,
-        opened = group.name,
-    )
 }
 
 @Composable
