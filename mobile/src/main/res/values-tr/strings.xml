@@ -572,4 +572,8 @@
     <string name="advanced_nameserver_policy_invalid">Benzersiz alan adı kalıpları ve bağlantı noktalı sayısal UDP veya TCP adresleri girin.</string>
     <string name="advanced_nameserver_policy_clear">Kuralları temizle</string>
     <string name="advanced_nameserver_policy_routing_note">Profil özel ilke kullanmıyorsa yedek sunucu hâlâ yanıt verebilir. Ayrı DIRECT çözümleyicisi ancak profil etkinleştirirse bu kurallara uyar.</string>
+    <string name="dns_clear_cache">Meow DNS önbelleğini temizle</string>
+    <string name="dns_clear_cache_busy">Meow DNS önbelleği temizleniyor…</string>
+    <string name="dns_clear_cache_done">Meow DNS önbelleği temizlendi</string>
+    <string name="dns_clear_cache_failed">Meow DNS önbelleği temizlenemedi</string>
 </resources>

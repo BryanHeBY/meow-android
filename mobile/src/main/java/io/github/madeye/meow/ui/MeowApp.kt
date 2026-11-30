@@ -1318,7 +1318,12 @@ private fun DnsRoute(onBack: () -> Unit) {
         },
         navigationIcon = { BackButton(onBack) },
     ) { padding ->
-        DnsScreen(state = state, contentPadding = padding, onQueryChange = viewModel::onQueryChange)
+        DnsScreen(
+            state = state,
+            contentPadding = padding,
+            onQueryChange = viewModel::onQueryChange,
+            onClearCache = viewModel::onClearCache,
+        )
     }
 }
 

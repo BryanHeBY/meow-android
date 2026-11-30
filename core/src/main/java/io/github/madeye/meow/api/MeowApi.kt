@@ -432,6 +432,13 @@ class MeowApi private constructor(
     // DNS
     // -------------------------------------------------------------------------
 
+    suspend fun flushDnsCache() {
+        val url = baseUrl.newBuilder()
+            .addPathSegment("cache").addPathSegment("dns").addPathSegment("flush").build()
+        val request = Request.Builder().url(url).post(ByteArray(0).toRequestBody()).build()
+        execute(request, "flushDnsCache", okCodes = setOf(204))
+    }
+
     /**
      * The engine's DNS cache. [search] is matched by the engine, against the
      * name, the answer IPs and the upstream, case-insensitively; [limit] caps

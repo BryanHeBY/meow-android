@@ -41,6 +41,22 @@ class MeowApiTest {
         server.shutdown()
     }
 
+    @Test
+    fun `flush DNS cache uses one authenticated POST and requires 204`() = runTest {
+        val api = MeowApi(baseUrl = server.url("/"), secret = "fixture")
+        enqueue("", 204)
+        api.flushDnsCache()
+        val request = requireNotNull(server.takeRequest(1, TimeUnit.SECONDS))
+        assertEquals("POST", request.method)
+        assertEquals("/cache/dns/flush", request.path)
+        assertEquals("Bearer fixture", request.getHeader("Authorization"))
+        assertEquals(0L, request.bodySize)
+        enqueue("", 500)
+        val error = runCatching { api.flushDnsCache() }.exceptionOrNull() as MeowApiException.Http
+        assertEquals(500, error.code)
+        assertEquals(2, server.requestCount)
+    }
+
     private fun enqueue(body: String, code: Int = 200) {
         server.enqueue(MockResponse().setResponseCode(code).setBody(body))
     }

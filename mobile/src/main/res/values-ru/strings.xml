@@ -592,4 +592,8 @@
     <string name="advanced_nameserver_policy_invalid">Укажите разные шаблоны доменов и числовые адреса UDP или TCP с портом.</string>
     <string name="advanced_nameserver_policy_clear">Очистить правила</string>
     <string name="advanced_nameserver_policy_routing_note">Резервный сервер всё ещё может ответить, если профиль не требует исключительной политики. Отдельный резолвер DIRECT следует этим правилам только при включении в профиле.</string>
+    <string name="dns_clear_cache">Очистить кеш DNS Meow</string>
+    <string name="dns_clear_cache_busy">Очистка кеша DNS Meow…</string>
+    <string name="dns_clear_cache_done">Кеш DNS Meow очищен</string>
+    <string name="dns_clear_cache_failed">Не удалось очистить кеш DNS Meow</string>
 </resources>

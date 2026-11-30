@@ -2,6 +2,7 @@ package io.github.madeye.meow.ui.screens.dns
 
 import io.github.madeye.meow.api.ControllerAccess
 import io.github.madeye.meow.runningVpn
+import io.github.madeye.meow.vpn.ControllerSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import io.github.madeye.meow.api.DnsResult
 import io.github.madeye.meow.api.MeowApiException
@@ -49,8 +50,11 @@ class DnsViewModelTest {
 
     private var collector: Job? = null
 
-    private fun TestScope.viewModel(): DnsViewModel {
-        val vm = DnsViewModel(ControllerAccess(MutableStateFlow(runningVpn("dns")))) { _, search ->
+    private fun TestScope.viewModel(
+        lifecycle: MutableStateFlow<io.github.madeye.meow.vpn.VpnLifecycle> = MutableStateFlow(runningVpn("dns")),
+        flush: suspend (ControllerSession) -> Unit = {},
+    ): DnsViewModel {
+        val vm = DnsViewModel(ControllerAccess(lifecycle), flush) { _, search ->
             searches += search
             answer(search)
         }
@@ -162,6 +166,66 @@ class DnsViewModelTest {
         runCurrent()
         assertNull(vm.uiState.value.error)
         assertEquals(listOf("back"), vm.uiState.value.results.map { it.name })
+    }
+
+    @Test
+    fun `clearing once disables the button and immediately repolls the current search`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        val vm = viewModel(flush = { calls++; gate.await() })
+        vm.onQueryChange("example")
+        runCurrent()
+        advanceTimeBy(DnsViewModel.DEBOUNCE_MS)
+        runCurrent()
+        searches.clear()
+
+        vm.onClearCache()
+        vm.onClearCache()
+        runCurrent()
+        assertEquals(1, calls)
+        assertFalse(vm.uiState.value.canClear)
+        assertEquals(DnsCacheAction.Busy, vm.uiState.value.cacheAction)
+
+        answer = { emptyList() }
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf<String?>("example"), searches)
+        assertTrue(vm.uiState.value.canClear)
+        assertEquals(DnsCacheAction.Cleared, vm.uiState.value.cacheAction)
+        assertTrue(vm.uiState.value.results.isEmpty())
+    }
+
+    @Test
+    fun `a failed clear keeps results and is not retried`() = runTest {
+        var calls = 0
+        val vm = viewModel(flush = { calls++; throw MeowApiException.Http("flushDnsCache", 500) })
+        vm.onClearCache()
+        runCurrent()
+        assertEquals(1, calls)
+        assertEquals(DnsCacheAction.Failed, vm.uiState.value.cacheAction)
+        assertEquals(listOf<String?>(null), searches)
+        assertEquals(listOf("all"), vm.uiState.value.results.map { it.name })
+        assertTrue(vm.uiState.value.canClear)
+    }
+
+    @Test
+    fun `a replacement session never receives the old clear result`() = runTest {
+        val lifecycle = MutableStateFlow(runningVpn("old"))
+        val gate = CompletableDeferred<Unit>()
+        val calls = mutableListOf<ControllerSession>()
+        val vm = viewModel(lifecycle, flush = { calls += it; gate.await() })
+        vm.onClearCache()
+        runCurrent()
+        assertEquals(DnsCacheAction.Busy, vm.uiState.value.cacheAction)
+
+        lifecycle.value = runningVpn("new")
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, calls.size)
+        assertNull(vm.uiState.value.cacheAction)
+        assertTrue(vm.uiState.value.canClear)
     }
 
     @Test

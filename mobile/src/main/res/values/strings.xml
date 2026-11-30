@@ -583,4 +583,8 @@
     <string name="advanced_nameserver_policy_invalid">Enter distinct domain patterns and numeric UDP or TCP endpoints with ports.</string>
     <string name="advanced_nameserver_policy_clear">Clear rules</string>
     <string name="advanced_nameserver_policy_routing_note">Fallback can still answer unless the profile uses exclusive policy. A separate DIRECT resolver follows these rules only if the profile enables it.</string>
+    <string name="dns_clear_cache">Clear Meow DNS cache</string>
+    <string name="dns_clear_cache_busy">Clearing Meow DNS cache…</string>
+    <string name="dns_clear_cache_done">Meow DNS cache cleared</string>
+    <string name="dns_clear_cache_failed">Could not clear Meow DNS cache</string>
 </resources>

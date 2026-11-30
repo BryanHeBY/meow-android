@@ -624,4 +624,8 @@
     <string name="advanced_nameserver_policy_invalid">أدخل أنماط نطاقات فريدة وعناوين رقمية مع منافذ UDP أو TCP.</string>
     <string name="advanced_nameserver_policy_clear">مسح القواعد</string>
     <string name="advanced_nameserver_policy_routing_note">قد يجيب الخادم الاحتياطي ما لم يستخدم الملف سياسة حصرية. لا يتبع محلّل DIRECT المنفصل هذه القواعد إلا إذا فعّل الملف ذلك.</string>
+    <string name="dns_clear_cache">مسح ذاكرة DNS المؤقتة في Meow</string>
+    <string name="dns_clear_cache_busy">جارٍ مسح ذاكرة DNS المؤقتة في Meow…</string>
+    <string name="dns_clear_cache_done">تم مسح ذاكرة DNS المؤقتة في Meow</string>
+    <string name="dns_clear_cache_failed">تعذر مسح ذاكرة DNS المؤقتة في Meow</string>
 </resources>

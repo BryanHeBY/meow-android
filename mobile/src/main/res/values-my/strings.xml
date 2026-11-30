@@ -567,4 +567,8 @@
     <string name="advanced_nameserver_policy_invalid">မထပ်သော ဒိုမိန်းပုံစံများနှင့် port ပါသော UDP သို့မဟုတ် TCP လိပ်စာများ ထည့်ပါ။</string>
     <string name="advanced_nameserver_policy_clear">စည်းမျဉ်းများ ရှင်းရန်</string>
     <string name="advanced_nameserver_policy_routing_note">ပရိုဖိုင်တွင် သီးသန့်မူဝါဒ မသုံးလျှင် အရန်ဆာဗာက ဖြေနိုင်သေးသည်။ ပရိုဖိုင်က ဖွင့်ထားမှ သီးခြား DIRECT ဖြေရှင်းကိရိယာက ဤစည်းမျဉ်းများကို လိုက်နာမည်။</string>
+    <string name="dns_clear_cache">Meow DNS ကက်ရှ်ကို ရှင်းရန်</string>
+    <string name="dns_clear_cache_busy">Meow DNS ကက်ရှ်ကို ရှင်းနေသည်…</string>
+    <string name="dns_clear_cache_done">Meow DNS ကက်ရှ်ကို ရှင်းပြီးပါပြီ</string>
+    <string name="dns_clear_cache_failed">Meow DNS ကက်ရှ်ကို မရှင်းနိုင်ပါ</string>
 </resources>

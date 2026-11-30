@@ -562,4 +562,8 @@
     <string name="advanced_nameserver_policy_invalid">请输入不重复的域名模式，以及带端口的 UDP 或 TCP 数字 IP 地址。</string>
     <string name="advanced_nameserver_policy_clear">清空规则</string>
     <string name="advanced_nameserver_policy_routing_note">如果配置未启用独占策略，仍可能使用回退上游。独立的 DIRECT 解析器仅在配置启用跟随策略时使用这些规则。</string>
+    <string name="dns_clear_cache">清除 Meow DNS 缓存</string>
+    <string name="dns_clear_cache_busy">正在清除 Meow DNS 缓存…</string>
+    <string name="dns_clear_cache_done">已清除 Meow DNS 缓存</string>
+    <string name="dns_clear_cache_failed">无法清除 Meow DNS 缓存</string>
 </resources>

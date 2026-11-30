@@ -562,4 +562,8 @@
     <string name="advanced_nameserver_policy_invalid">Nhập mẫu tên miền không trùng và địa chỉ UDP hoặc TCP dạng số kèm cổng.</string>
     <string name="advanced_nameserver_policy_clear">Xóa quy tắc</string>
     <string name="advanced_nameserver_policy_routing_note">Máy chủ dự phòng vẫn có thể trả lời nếu cấu hình không dùng chính sách độc quyền. Bộ phân giải DIRECT riêng chỉ theo các quy tắc này nếu cấu hình bật tùy chọn đó.</string>
+    <string name="dns_clear_cache">Xóa bộ nhớ đệm DNS của Meow</string>
+    <string name="dns_clear_cache_busy">Đang xóa bộ nhớ đệm DNS của Meow…</string>
+    <string name="dns_clear_cache_done">Đã xóa bộ nhớ đệm DNS của Meow</string>
+    <string name="dns_clear_cache_failed">Không thể xóa bộ nhớ đệm DNS của Meow</string>
 </resources>

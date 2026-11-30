@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,9 +54,12 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.launch
 
 /** Why the latest poll failed. The previous results stay on screen meanwhile, as on iOS. */
 enum class DnsError { Offline, Failed }
+
+enum class DnsCacheAction { Busy, Cleared, Failed }
 
 data class DnsUiState(
     val results: List<DnsResult> = emptyList(),
@@ -63,6 +67,8 @@ data class DnsUiState(
     /** False until the first answer, so the empty state does not flash on open. */
     val loaded: Boolean = false,
     val error: DnsError? = null,
+    val canClear: Boolean = false,
+    val cacheAction: DnsCacheAction? = null,
 )
 
 /**
@@ -72,6 +78,7 @@ data class DnsUiState(
  */
 class DnsViewModel(
     private val controller: ControllerAccess,
+    private val flush: suspend (ControllerSession) -> Unit,
     private val fetch: suspend (ControllerSession, search: String?) -> List<DnsResult>,
 ) : ViewModel() {
 
@@ -84,6 +91,8 @@ class DnsViewModel(
     }
 
     private val query = MutableStateFlow("")
+    private val refresh = MutableStateFlow(0L)
+    private val cacheAction = MutableStateFlow<Pair<ControllerSession, DnsCacheAction>?>(null)
 
     /**
      * Runs only while [uiState] is collected. A query change cancels the
@@ -95,8 +104,11 @@ class DnsViewModel(
         controller.lifecycle.flatMapLatest { vpn ->
             val session = vpn.session ?: return@flatMapLatest flowOf(null to DnsUiState(loaded = true, error = DnsError.Offline))
             var latest = DnsUiState()
-            query.transformLatest { search ->
-                if (search.isNotBlank()) delay(DEBOUNCE_MS)
+            var lastRefresh = refresh.value
+            combine(query, refresh, ::Pair).transformLatest { (search, revision) ->
+                val explicitRefresh = revision != lastRefresh
+                lastRefresh = revision
+                if (search.isNotBlank() && !explicitRefresh) delay(DEBOUNCE_MS)
                 while (true) {
                     val next = try {
                         val results = fetch(session, search.trim().ifEmpty { null })
@@ -114,13 +126,34 @@ class DnsViewModel(
         }.buffer(0)
 
     val uiState: StateFlow<DnsUiState> =
-        combine(polling, query, controller.lifecycle) { (session, state), search, vpn ->
+        combine(polling, query, controller.lifecycle, cacheAction) { (session, state), search, vpn, action ->
             val current = state.takeIf { session == vpn.session } ?: DnsUiState()
-            current.copy(query = search)
+            val result = action?.takeIf { it.first == vpn.session }?.second
+            current.copy(query = search, canClear = vpn.session != null && result != DnsCacheAction.Busy, cacheAction = result)
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), DnsUiState())
 
     fun onQueryChange(value: String) { query.value = value }
+
+    fun onClearCache() {
+        val session = controller.session ?: return
+        val pending = session to DnsCacheAction.Busy
+        if (cacheAction.value == pending) return
+        cacheAction.value = pending
+        viewModelScope.launch {
+            try {
+                controller.write(session) { flush(session) }
+                if (controller.isCurrent(session)) {
+                    refresh.value += 1
+                    cacheAction.value = session to DnsCacheAction.Cleared
+                }
+            } catch (_: IOException) {
+                if (controller.isCurrent(session)) cacheAction.value = session to DnsCacheAction.Failed
+            } finally {
+                cacheAction.compareAndSet(pending, null)
+            }
+        }
+    }
 }
 
 @Composable
@@ -128,6 +161,7 @@ fun DnsScreen(
     state: DnsUiState,
     contentPadding: PaddingValues,
     onQueryChange: (String) -> Unit,
+    onClearCache: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -145,6 +179,25 @@ fun DnsScreen(
                 .padding(horizontal = 16.dp)
                 .testTag("dns_search"),
         )
+        TextButton(
+            onClick = onClearCache,
+            enabled = state.canClear,
+            modifier = Modifier.align(Alignment.End).padding(horizontal = 12.dp).testTag("dns_clear_cache"),
+        ) { Text(stringResource(R.string.dns_clear_cache)) }
+        state.cacheAction?.let { action ->
+            Text(
+                text = stringResource(
+                    when (action) {
+                        DnsCacheAction.Busy -> R.string.dns_clear_cache_busy
+                        DnsCacheAction.Cleared -> R.string.dns_clear_cache_done
+                        DnsCacheAction.Failed -> R.string.dns_clear_cache_failed
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (action == DnsCacheAction.Failed) MaterialTheme.meow.danger else MaterialTheme.meow.mutedText,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("dns_clear_cache_status"),
+            )
+        }
         state.error?.let { error ->
             Text(
                 text = stringResource(

@@ -250,9 +250,11 @@ object AppGraph {
                     appLabel = appLabels::labelOf,
                     connectionNotes = { session, id -> api.forSession(session).connectionNotes(id) },
                 )
-                DnsViewModel::class.java -> DnsViewModel(controller) { session, search ->
-                    api.forSession(session).dnsResults(search)
-                }
+                DnsViewModel::class.java -> DnsViewModel(
+                    controller = controller,
+                    flush = { session -> api.forSession(session).flushDnsCache() },
+                    fetch = { session, search -> api.forSession(session).dnsResults(search) },
+                )
                 StatisticsViewModel::class.java -> StatisticsViewModel(
                     controller = controller,
                     // A binder call into :vpn; not on the main thread.

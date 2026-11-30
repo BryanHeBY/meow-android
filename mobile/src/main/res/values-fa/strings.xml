@@ -580,4 +580,8 @@
     <string name="advanced_nameserver_policy_invalid">الگوهای دامنهٔ یکتا و نشانی‌های عددی UDP یا TCP با پورت وارد کنید.</string>
     <string name="advanced_nameserver_policy_clear">پاک کردن قواعد</string>
     <string name="advanced_nameserver_policy_routing_note">اگر پروفایل سیاست انحصاری نداشته باشد، سرور جایگزین همچنان می‌تواند پاسخ دهد. حل‌کنندهٔ جداگانهٔ DIRECT تنها با فعال‌سازی در پروفایل از این قواعد پیروی می‌کند.</string>
+    <string name="dns_clear_cache">پاک کردن حافظهٔ نهان DNS در Meow</string>
+    <string name="dns_clear_cache_busy">در حال پاک کردن حافظهٔ نهان DNS در Meow…</string>
+    <string name="dns_clear_cache_done">حافظهٔ نهان DNS در Meow پاک شد</string>
+    <string name="dns_clear_cache_failed">پاک کردن حافظهٔ نهان DNS در Meow ممکن نبود</string>
 </resources>
