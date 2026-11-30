@@ -13,6 +13,9 @@ use tokio::{
     sync::{mpsc, OwnedSemaphorePermit, Semaphore},
 };
 
+#[cfg(any(test, all(target_os = "android", feature = "zerotier")))]
+pub(crate) mod direct_dns;
+
 #[derive(Default)]
 pub(super) struct Stats {
     current: AtomicUsize,
@@ -85,6 +88,8 @@ pub(super) struct Packet {
     _permit: OwnedSemaphorePermit,
     #[cfg(any(test, all(target_os = "android", feature = "zerotier")))]
     gate: Option<(Arc<Gate>, tokio_util::sync::CancellationToken)>,
+    #[cfg(any(test, all(target_os = "android", feature = "zerotier")))]
+    direct_dns: Option<direct_dns::Ticket>,
 }
 
 impl Drop for Packet {
@@ -134,6 +139,8 @@ impl Tx {
             data,
             #[cfg(any(test, all(target_os = "android", feature = "zerotier")))]
             gate,
+            #[cfg(any(test, all(target_os = "android", feature = "zerotier")))]
+            None,
         );
     }
 
@@ -147,7 +154,22 @@ impl Tx {
             return;
         }
         if let Some(gate) = &self.gate {
-            self.enqueue_inner(data, Some((gate.clone(), generation)));
+            self.enqueue_inner(data, Some((gate.clone(), generation)), None);
+        }
+    }
+
+    #[cfg(any(test, all(target_os = "android", feature = "zerotier")))]
+    pub(super) fn enqueue_direct_at(
+        &self,
+        data: Vec<u8>,
+        generation: tokio_util::sync::CancellationToken,
+        ticket: direct_dns::Ticket,
+    ) {
+        if generation.is_cancelled() || !ticket.is_current() {
+            return;
+        }
+        if let Some(gate) = &self.gate {
+            self.enqueue_inner(data, Some((gate.clone(), generation)), Some(ticket));
         }
     }
 
@@ -158,6 +180,9 @@ impl Tx {
             Arc<Gate>,
             tokio_util::sync::CancellationToken,
         )>,
+        #[cfg(any(test, all(target_os = "android", feature = "zerotier")))] direct_dns: Option<
+            direct_dns::Ticket,
+        >,
     ) {
         let bytes = data.capacity();
         let Ok(slot) = self.tx.try_reserve() else {
@@ -182,6 +207,8 @@ impl Tx {
             _permit: permit,
             #[cfg(any(test, all(target_os = "android", feature = "zerotier")))]
             gate,
+            #[cfg(any(test, all(target_os = "android", feature = "zerotier")))]
+            direct_dns,
         });
     }
 }
@@ -192,14 +219,26 @@ pub(super) async fn write(tun: &AsyncFd<impl AsRawFd>, packet: Packet) -> io::Re
         let writable = tun.writable();
         #[cfg(any(test, all(target_os = "android", feature = "zerotier")))]
         let writable = async {
-            if let Some((_, generation)) = &packet.gate {
-                tokio::select! {
-                    biased;
-                    _ = generation.cancelled() => return None,
-                    r = writable => return Some(r),
+            let policy_cancelled = async {
+                if let Some((_, generation)) = &packet.gate {
+                    generation.cancelled().await;
+                } else {
+                    std::future::pending::<()>().await;
                 }
+            };
+            let direct_dns_cancelled = async {
+                if let Some(ticket) = &packet.direct_dns {
+                    ticket.cancelled().await;
+                } else {
+                    std::future::pending::<()>().await;
+                }
+            };
+            tokio::select! {
+                biased;
+                _ = policy_cancelled => None,
+                _ = direct_dns_cancelled => None,
+                r = writable => Some(r),
             }
-            Some(writable.await)
         };
         #[cfg(any(test, all(target_os = "android", feature = "zerotier")))]
         let Some(writable) = writable.await
@@ -219,6 +258,17 @@ pub(super) async fn write(tun: &AsyncFd<impl AsRawFd>, packet: Packet) -> io::Re
                 if generation.is_cancelled() {
                     return Ok(());
                 }
+                Some(guard)
+            } else {
+                None
+            };
+            // The policy and DIRECT DNS fences are separate, taken in that order.
+            // No await or callback while serializing the nonblocking syscall.
+            #[cfg(any(test, all(target_os = "android", feature = "zerotier")))]
+            let _direct_dns_guard = if let Some(ticket) = &packet.direct_dns {
+                let Some(guard) = ticket.lock_current() else {
+                    return Ok(());
+                };
                 Some(guard)
             } else {
                 None
@@ -264,6 +314,44 @@ mod tests {
     use super::*;
     use std::{os::unix::net::UnixDatagram, time::Duration};
     use tokio::io::Interest;
+
+    #[tokio::test]
+    async fn direct_dns_epoch_aborts_queued_and_late_replies_but_keeps_other_packets() {
+        let (out, peer) = UnixDatagram::pair().unwrap();
+        out.set_nonblocking(true).unwrap();
+        peer.set_nonblocking(true).unwrap();
+        // SAFETY: the moved UnixDatagram owns the fd, and this AsyncFd
+        // holds it open and nonblocking for the registration's lifetime.
+        let tun = unsafe { AsyncFd::register_with_interest(out, Interest::WRITABLE) }.unwrap();
+        let (tx, mut rx, stats) = channel(4, 256);
+        let gate = Gate::new(true);
+        let tx = tx.gated(gate.clone());
+        let policy = gate.snapshot().unwrap();
+        let dns = Arc::new(direct_dns::Epoch::default());
+        dns.advance(true);
+        let old = dns.capture().unwrap();
+
+        tx.enqueue_direct_at(vec![1], policy.clone(), old.clone());
+        tx.enqueue(vec![2]);
+        dns.advance(true);
+        tx.enqueue_direct_at(vec![3], policy.clone(), old);
+        tx.enqueue_direct_at(vec![4], policy, dns.capture().unwrap());
+
+        for _ in 0..3 {
+            write(&tun, rx.try_recv().unwrap()).await.unwrap();
+        }
+        assert!(rx.try_recv().is_err());
+        let mut buf = [0_u8; 4];
+        for expected in [2, 4] {
+            assert_eq!(peer.recv(&mut buf).unwrap(), 1);
+            assert_eq!(buf[0], expected);
+        }
+        assert_eq!(
+            peer.recv(&mut buf).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        assert_eq!(stats.current.load(Relaxed), 0);
+    }
 
     #[test]
     fn charges_capacity_and_keeps_in_flight_packet_inside_budget() {

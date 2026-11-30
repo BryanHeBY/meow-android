@@ -22,6 +22,7 @@ import io.github.madeye.meow.repo.PerAppMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -36,6 +37,8 @@ import android.net.VpnService as BaseVpnService
 
 class VpnService : BaseVpnService(), BaseService.Interface {
     companion object {
+        // Android exposes one VPN interface for this process, not one per Service.
+        private val tunChanges = Mutex()
         private const val VPN_MTU = 1500
 
         /** `android.os.Process.INVALID_UID`, a constant that only exists from API 29. */
@@ -80,7 +83,8 @@ class VpnService : BaseVpnService(), BaseService.Interface {
         ServiceNotification(this)
 
     private var conn: ParcelFileDescriptor? = null
-    private val tunChanges = Mutex()
+    private var attachmentSequence = 0L
+    private var ownedAttachment = 0L
     private var tunPlan: TunPlan? = null
     private var meowForwarding = true
     private var overlayApplyUnknown = false
@@ -98,8 +102,17 @@ class VpnService : BaseVpnService(), BaseService.Interface {
 
     /** Native worker stopped without a shutdown request. Do not forward exception text. */
     @androidx.annotation.Keep
-    fun recordUnexpectedTunExit(code: Int) {
-        FaultDiagnostics.record(FaultProcess.VPN, FaultKind.TUN_EXIT, code)
+    fun recordUnexpectedTunExit(attachment: Long, code: Int) {
+        data.binder.launch {
+            tunChanges.withLock {
+                // A failed start never published a plan. A replaced or stopped
+                // attachment cannot shut down its successor.
+                if (attachment == ownedAttachment && tunPlan != null) {
+                    FaultDiagnostics.record(FaultProcess.VPN, FaultKind.TUN_EXIT, code)
+                    stopRunner()
+                }
+            }
+        }
     }
 
     override fun onRevoke() = stopRunner()
@@ -110,6 +123,7 @@ class VpnService : BaseVpnService(), BaseService.Interface {
         networkChanges?.stop()
         networkChanges = null
         if (!super.killProcesses()) return@withLock false
+        ownedAttachment = 0L
         closeTun(conn)
         conn = null
         tunPlan = null
@@ -126,7 +140,7 @@ class VpnService : BaseVpnService(), BaseService.Interface {
         if (prepare(this) != null) throw NullConnectionException()
     }
 
-    override suspend fun startProcesses() {
+    override suspend fun startProcesses() = tunChanges.withLock {
         val configDir = File(Core.deviceStorage.noBackupFilesDir, "meow")
         configDir.mkdirs()
         data.meowInstance!!.start(configDir, this)
@@ -185,11 +199,11 @@ class VpnService : BaseVpnService(), BaseService.Interface {
 
     /** System DNS on the physical network, including the platform's Private DNS. */
     @androidx.annotation.Keep
-    fun resolveDirectDns(query: ByteArray): ByteArray? {
+    fun resolveDirectDns(query: ByteArray, expectedRevision: Long): ByteArray? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || isLockdownEnabled) return null
         if (query.size !in 12..4096) return null
         val owner = data.meowInstance ?: return null
-        val path = owner.directDnsPath() ?: return null
+        val path = owner.directDnsPath()?.takeIf { it.dnsEpoch == expectedRevision } ?: return null
         val network = path.network
         val capabilities = connectivity.getNetworkCapabilities(network) ?: return null
         if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) return null
@@ -334,9 +348,29 @@ class VpnService : BaseVpnService(), BaseService.Interface {
     private suspend fun attachTun(fd: ParcelFileDescriptor, plan: TunPlan) {
         val instance = checkNotNull(data.meowInstance)
         val nativeConfig = plan.nativeConfig(meowForwarding)
-        withContext(Dispatchers.IO) {
-            instance.startTun2Socks(this@VpnService, fd.fd, nativeConfig)
+        val attachment = ++attachmentSequence
+        ownedAttachment = attachment
+        try {
+            withContext(Dispatchers.IO) {
+                instance.startTun2Socks(this@VpnService, fd.fd, nativeConfig, attachment)
+            }
+        } catch (e: MeowInstance.TunRetirementPending) {
+            throw e
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // The JNI result may have completed before coroutine cancellation.
+            throw e
+        } catch (e: Exception) {
+            ownedAttachment = 0L
+            throw e
         }
+    }
+
+    private suspend fun stopTunAttachment(): Boolean {
+        val instance = data.meowInstance ?: return false
+        val attachment = ownedAttachment
+        val stopped = withContext(Dispatchers.IO) { instance.stopTun2Socks(attachment) }
+        if (stopped) ownedAttachment = 0L
+        return stopped
     }
 
     private fun publishForwarding() {
@@ -347,7 +381,7 @@ class VpnService : BaseVpnService(), BaseService.Interface {
         data.setForwarding(meow or overlay)
     }
 
-    private suspend fun startVpn() = tunChanges.withLock {
+    private suspend fun startVpn() {
         meowForwarding = true
         overlayApplyUnknown = false
         val plan = buildPlan()
@@ -387,6 +421,8 @@ class VpnService : BaseVpnService(), BaseService.Interface {
             return@withLock if (data.state == BaseService.State.Stopped)
                 ForwardingControl.OFFLINE else ForwardingControl.FAILED
         }
+        if (data.meowInstance?.ownsTunAttachment(ownedAttachment) != true)
+            return@withLock ForwardingControl.INDETERMINATE
         try {
             val proposed = buildPlan(reconfiguring = true)
             if (!proposed.overlayEnabled && (!meowForwarding || data.meowInstance?.profile?.id == 0L)) {
@@ -427,24 +463,25 @@ class VpnService : BaseVpnService(), BaseService.Interface {
     }
 
     /** Rebind a data-plane only; never recreate MeowInstance or its controller.
-     * If establishment fails, the old VPN still works. Once Android has installed
-     * a replacement, keep it open even on attach error (fail closed) until a
-     * recovery plan can bind forwarding again or the user stops the master VPN.
+     * A scoped native stop must acknowledge before any Android interface change.
+     * If Android rejects establishment, reopen the still-owned incumbent FD.
      */
     private suspend fun replaceForwarding(old: TunPlan?, proposed: TunPlan, replaceInterface: Boolean): Int {
         val previousFd = conn
-        val nextFd = if (replaceInterface || previousFd == null) establish(proposed) else previousFd
-        conn = nextFd
-        // The native stack owns a duplicate of its fd. A timed-out shutdown
-        // cannot write through an Android fd integer reused by the replacement.
-        val stopped = withContext(Dispatchers.IO) { MeowCore.nativeStopTun2Socks() }
-        if (previousFd !== nextFd) closeTun(previousFd)
-        if (!stopped) {
+        if (!stopTunAttachment()) {
             tunPlan = null
             publishForwarding()
-            return ForwardingControl.FAILED
+            return ForwardingControl.INDETERMINATE
         }
         tunPlan = null
+        val nextFd = try {
+            if (replaceInterface || previousFd == null) establish(proposed) else previousFd
+        } catch (e: Exception) {
+            Timber.w(e, "VPN interface replacement rejected")
+            return restoreForwarding(old, previousFd, establishPrevious = false)
+        }
+        conn = nextFd
+        if (previousFd !== nextFd) closeTun(previousFd)
         try {
             attachTun(nextFd, proposed)
             tunPlan = proposed
@@ -453,18 +490,36 @@ class VpnService : BaseVpnService(), BaseService.Interface {
             return ForwardingControl.REBUILT
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
+        } catch (e: MeowInstance.TunRetirementPending) {
+            Timber.w(e, "new VPN forwarding failed; waiting for retirement before rollback")
+            val retired = stopTunAttachment()
+            if (!retired) {
+                // Keep the existing Android interface fail closed. Never install an
+                // old net plan or release the attachment while native still owns it.
+                publishForwarding()
+                return ForwardingControl.INDETERMINATE
+            }
         } catch (e: Exception) {
             Timber.w(e, "new VPN forwarding failed; restoring previous plan")
         }
-        if (old != null && !overlayApplyUnknown) {
+        return restoreForwarding(old, nextFd, establishPrevious = replaceInterface)
+    }
+
+    // Invoked only after the failed or previous worker was acknowledged.
+    private suspend fun restoreForwarding(old: TunPlan?, currentFd: ParcelFileDescriptor?, establishPrevious: Boolean): Int {
+        if (old != null && currentFd != null && !overlayApplyUnknown) {
             try {
-                val recovery = if (replaceInterface) establish(old) else nextFd
+                val recovery = if (establishPrevious) establish(old) else currentFd
                 conn = recovery
-                if (recovery !== nextFd) closeTun(nextFd)
+                if (recovery !== currentFd) closeTun(currentFd)
                 attachTun(recovery, old)
                 tunPlan = old
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: MeowInstance.TunRetirementPending) {
+                Timber.w(e, "rollback VPN worker retirement is still pending")
+                publishForwarding()
+                return ForwardingControl.INDETERMINATE
             } catch (e: Exception) {
                 Timber.w(e, "previous forwarding could not be restored")
             }
@@ -479,6 +534,8 @@ class VpnService : BaseVpnService(), BaseService.Interface {
         if (data.state != BaseService.State.Connected || overlayApplyUnknown || plan?.overlayEnabled != true ||
             data.meowInstance?.profile?.id == 0L
         ) return@withLock ForwardingControl.OFFLINE
+        if (data.meowInstance?.ownsTunAttachment(ownedAttachment) != true)
+            return@withLock ForwardingControl.INDETERMINATE
         if (meowForwarding == enabled) return@withLock ForwardingControl.APPLIED
         if (withContext(Dispatchers.IO) { OverlayPlatform.setMeowForwarding(enabled) } != 0) {
             return@withLock ForwardingControl.FAILED

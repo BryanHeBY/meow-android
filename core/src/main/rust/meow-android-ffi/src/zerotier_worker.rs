@@ -114,6 +114,8 @@ impl NetworkPresentation {
 
 type ManagedPolicy = Arc<RwLock<OverlayPolicy>>;
 
+pub(crate) type Admission = tokio::sync::oneshot::Receiver<Result<(), &'static str>>;
+
 pub(crate) struct Worker {
     pub config: Arc<Config>,
     ready: Arc<AtomicBool>,
@@ -129,7 +131,8 @@ impl Worker {
         config: Config,
         root: PathBuf,
         tun_out: crate::tun_egress::Tx,
-    ) -> std::io::Result<Self> {
+    ) -> std::io::Result<(Self, Admission)> {
+        let (admitted, admission) = tokio::sync::oneshot::channel();
         let config = Arc::new(config);
         let ready = Arc::new(AtomicBool::new(false));
         let quit = Arc::new(AtomicBool::new(false));
@@ -141,17 +144,27 @@ impl Worker {
         let task = thread::Builder::new()
             .name("meowz-zerotier".into())
             .spawn(move || {
-                run(thread_state, &root, incoming, &tun_out, &worker_wake);
+                run(
+                    thread_state,
+                    &root,
+                    incoming,
+                    &tun_out,
+                    &worker_wake,
+                    admitted,
+                );
             })?;
-        Ok(Self {
-            config,
-            ready,
-            managed,
-            quit,
-            packets,
-            wake,
-            task: Some(task),
-        })
+        Ok((
+            Self {
+                config,
+                ready,
+                managed,
+                quit,
+                packets,
+                wake,
+                task: Some(task),
+            },
+            admission,
+        ))
     }
 
     pub(crate) fn classify(&self, packet: &[u8]) -> Destination {
@@ -290,7 +303,9 @@ fn run(
     incoming: mpsc::Receiver<Vec<u8>>,
     tun_out: &crate::tun_egress::Tx,
     wake: &Wake,
+    admitted: tokio::sync::oneshot::Sender<Result<(), &'static str>>,
 ) {
+    let mut admission = Some(admitted);
     let state_path = root.join("state");
     let status_path = root.join("status.json");
     let mut status = Status {
@@ -369,6 +384,13 @@ fn run(
             if client.orbit(world, seed) != 0 {
                 return Err("native Moon orbit request failed");
             }
+        }
+        // This is local SDK admission, not evidence of public network membership.
+        if admission
+            .take()
+            .is_some_and(|sender| sender.send(Ok(())).is_err())
+        {
+            return Ok(());
         }
         let mut bridge = None;
         let mut current = None;
@@ -626,6 +648,9 @@ fn run(
         }
         Ok(())
     })();
+    if let Some(admission) = admission {
+        let _ = admission.send(result);
+    }
     ready.store(false, Ordering::Release);
     status.phase = if result.is_ok() { "stopped" } else { "failed" };
     status.ip = None;

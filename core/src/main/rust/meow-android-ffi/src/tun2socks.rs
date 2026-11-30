@@ -173,6 +173,18 @@ impl CommandClaim {
             .is_ok()
     }
 
+    fn reserve_publication(&self) -> bool {
+        self.0
+            .compare_exchange(1, 3, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    }
+
+    fn abandon_admission(&self) -> bool {
+        self.0
+            .compare_exchange(1, 4, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    }
+
     /// Returns true only when the reader can no longer begin this command.
     fn cancel_before_apply(&self) -> bool {
         self.0
@@ -213,6 +225,9 @@ pub fn apply_overlay(target: Overlay) -> Result<bool, OverlayApplyError> {
         Err(_) if claim.cancel_before_apply() => Err(NotApplied(
             "ZeroTier apply timed out before it could start".into(),
         )),
+        Err(_) if claim.abandon_admission() => Err(NotApplied(
+            "ZeroTier local admission timed out before publication".into(),
+        )),
         Err(_) => response
             .try_recv()
             .map_err(|_| OutcomeUnknown)?
@@ -227,6 +242,7 @@ pub fn set_meow_forwarding(enabled: bool) -> Result<(), &'static str> {
     control.meow.set(enabled);
     Ok(())
 }
+const TUN2SOCKS_START_TIMEOUT: Duration = Duration::from_secs(3);
 const TUN2SOCKS_STOP_TIMEOUT: Duration = Duration::from_secs(3);
 
 const DNS_BURST_CAP: usize = 256;
@@ -307,6 +323,8 @@ pub fn start_with_packet_policy(
         None,
         #[cfg(all(target_os = "android", feature = "zerotier"))]
         true,
+        #[cfg(target_os = "android")]
+        &mut false,
         || Ok(()),
     )
 }
@@ -322,6 +340,7 @@ pub fn start_android(
     #[cfg(feature = "zerotier")] config: Overlay,
     report_exit: Option<Box<dyn FnOnce(i32) + Send>>,
     #[cfg(feature = "zerotier")] meow_enabled: bool,
+    #[cfg(target_os = "android")] retirement_pending: &mut bool,
     install_service_hooks: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
     start_inner(
@@ -333,6 +352,7 @@ pub fn start_android(
         report_exit,
         #[cfg(feature = "zerotier")]
         meow_enabled,
+        retirement_pending,
         install_service_hooks,
     )
 }
@@ -344,8 +364,12 @@ fn start_inner(
     #[cfg(all(target_os = "android", feature = "zerotier"))] overlay: Overlay,
     #[cfg(target_os = "android")] report_exit: Option<Box<dyn FnOnce(i32) + Send>>,
     #[cfg(all(target_os = "android", feature = "zerotier"))] meow_enabled: bool,
+    #[cfg(target_os = "android")] retirement_pending: &mut bool,
     install_service_hooks: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
+    if tokio::runtime::Handle::try_current().is_ok() {
+        return Err("TUN attachment must start outside the async runtime".into());
+    }
     let mut task = TUN2SOCKS_TASK.lock();
     if task.as_ref().is_some_and(|task| !task.is_finished()) {
         return Err("previous TUN forwarding is still shutting down".into());
@@ -397,11 +421,13 @@ fn start_inner(
     }
 
     let rt = crate::get_runtime();
+    let (ready, startup) = tokio::sync::oneshot::channel();
     let handle = rt.spawn(async move {
         let run = run_tun2socks(
             tun_fd,
             block_app_udp443,
             dns_hijacking,
+            Some(ready),
             #[cfg(all(target_os = "android", feature = "zerotier"))]
             overlay,
             #[cfg(all(target_os = "android", feature = "zerotier"))]
@@ -428,7 +454,7 @@ fn start_inner(
         }
         TUN2SOCKS_ACTIVE.store(false, Ordering::SeqCst);
         #[cfg(target_os = "android")]
-        if let Some(report) = report_exit.filter(|_| !requested || reason != 1) {
+        if let Some(report) = report_exit.filter(|_| !requested) {
             report(reason);
         }
         #[cfg(not(target_os = "android"))]
@@ -436,8 +462,27 @@ fn start_inner(
         logging::bridge_log("tun2socks exited");
     });
     *task = Some(handle);
+    // Keep the join handle published while waiting, but do not hold this
+    // mutex across the readiness deadline or the bounded shutdown handshake.
+    drop(task);
+    let failure =
+        match rt.block_on(async { tokio::time::timeout(TUN2SOCKS_START_TIMEOUT, startup).await }) {
+            Ok(Ok(())) => return Ok(()),
+            Ok(Err(_)) => "TUN worker exited before ready",
+            Err(_) => "TUN worker readiness timed out",
+        };
 
-    Ok(())
+    if stop() {
+        #[cfg(all(target_os = "android", feature = "zerotier"))]
+        crate::protect::detach_direct_dns();
+        Err(failure.into())
+    } else {
+        #[cfg(target_os = "android")]
+        {
+            *retirement_pending = true;
+        }
+        Err(format!("{failure}; shutdown not yet acknowledged"))
+    }
 }
 
 // Establish the reader/writer precondition before publishing a session. Keep
@@ -484,6 +529,7 @@ async fn run_tun2socks(
     fd: OwnedFd,
     block_app_udp443: bool,
     dns_hijacking: DnsHijackPolicy,
+    startup: Option<tokio::sync::oneshot::Sender<()>>,
     #[cfg(all(target_os = "android", feature = "zerotier"))] overlay: Overlay,
     #[cfg(all(target_os = "android", feature = "zerotier"))] mut overlay_control: Option<
         mpsc::Receiver<OverlayCommand>,
@@ -695,12 +741,25 @@ async fn run_tun2socks(
         #[cfg(all(target_os = "android", feature = "zerotier"))]
         let (mut overlay, mut owner_lanes) = match overlay {
             Some((root, config)) => {
-                let active = LiveOverlay::start(root, config, &overlay_out)?;
+                let active =
+                    LiveOverlay::start(root, config, &overlay_out, Default::default()).await?;
+                active.egress.set(true);
                 let lanes = make_owner_lanes(&active, &ingress);
                 (Some(active), lanes)
             }
             None => (None, None),
         };
+
+        // Required native components succeeded: lwIP, registered TUN fd,
+        // and, for an overlay attachment, SDK worker and owner lanes.
+        if startup.is_some_and(|ready| ready.send(()).is_err()) {
+            #[cfg(all(target_os = "android", feature = "zerotier"))]
+            retire_overlay(overlay, owner_lanes).await;
+            return Ok(());
+        }
+
+        #[cfg(all(target_os = "android", feature = "zerotier"))]
+        let mut pending_overlay = None;
 
         let result = 'reader: loop {
             #[cfg(all(target_os = "android", feature = "zerotier"))]
@@ -708,9 +767,13 @@ async fn run_tun2socks(
                 biased;
                 _ = &mut stopped => break Ok(()),
                 _ = udp_writer_closed.cancelled() => break Ok(()),
-                command = recv_overlay_command(&mut overlay_control) => {
+                completed = poll_overlay_change(&mut pending_overlay) => {
+                    pending_overlay = complete_overlay_change(pending_overlay.take().unwrap(), completed, &mut overlay, &mut owner_lanes, &ingress);
+                    continue 'reader;
+                }
+                command = recv_overlay_command(&mut overlay_control), if pending_overlay.is_none() => {
                     if let Some(command) = command {
-                        handle_overlay_command(command, &mut overlay, &mut owner_lanes, &ingress, &overlay_out).await;
+                        pending_overlay = begin_overlay_change(command, &mut overlay, &mut owner_lanes, &overlay_out);
                     } else {
                         overlay_control = None;
                     }
@@ -822,11 +885,15 @@ async fn run_tun2socks(
                 #[cfg(all(target_os = "android", feature = "zerotier"))]
                 let forwarded = tokio::select! {
                     biased;
-                    command = recv_overlay_command(&mut overlay_control) => {
+                    completed = poll_overlay_change(&mut pending_overlay) => {
+                        pending_overlay = complete_overlay_change(pending_overlay.take().unwrap(), completed, &mut overlay, &mut owner_lanes, &ingress);
+                        continue 'reader;
+                    }
+                    command = recv_overlay_command(&mut overlay_control), if pending_overlay.is_none() => {
                         // Policy changes cut this packet at the owner boundary:
                         // do not enqueue a frame classified under older rules.
                         if let Some(command) = command {
-                            handle_overlay_command(command, &mut overlay, &mut owner_lanes, &ingress, &overlay_out).await;
+                            pending_overlay = begin_overlay_change(command, &mut overlay, &mut owner_lanes, &overlay_out);
                         } else {
                             overlay_control = None;
                         }
@@ -843,7 +910,20 @@ async fn run_tun2socks(
             tokio::task::yield_now().await;
         };
         #[cfg(all(target_os = "android", feature = "zerotier"))]
-        retire_overlay(overlay, owner_lanes).await;
+        {
+            // A stopped attachment must join or safely retire a pending SDK task
+            // before acknowledging shutdown. Never publish from a retired reader.
+            if let Some(change) = pending_overlay {
+                change.cancel.cancel();
+                if let Ok(Ok(Some(work))) = change.task.await {
+                    retire_overlay(Some(work), None).await;
+                }
+                let _ = change
+                    .reply
+                    .send(Err("TUN attachment stopped during ZeroTier apply".into()));
+            }
+            retire_overlay(overlay, owner_lanes).await;
+        }
         result
     });
 
@@ -877,18 +957,39 @@ struct LiveOverlay {
 
 #[cfg(all(target_os = "android", feature = "zerotier"))]
 impl LiveOverlay {
-    fn start(
+    async fn start(
         root: std::path::PathBuf,
         config: crate::zerotier_config::Config,
         out: &crate::tun_egress::Tx,
+        cancel: tokio_util::sync::CancellationToken,
     ) -> io::Result<Self> {
-        let egress = crate::tun_egress::Gate::new(true);
-        let worker =
+        let egress = crate::tun_egress::Gate::new(false);
+        let (worker, admission) =
             crate::zerotier_worker::Worker::start(config, root, out.gated(egress.clone()))?;
-        Ok(Self {
-            worker: Arc::new(worker),
-            egress,
-        })
+        let admission = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => None,
+            result = tokio::time::timeout(Duration::from_secs(2), admission) => Some(result),
+        };
+        let failure = match admission {
+            Some(Ok(Ok(Ok(())))) => {
+                return Ok(Self {
+                    worker: Arc::new(worker),
+                    egress,
+                });
+            }
+            Some(Ok(Ok(Err(error)))) => io::Error::other(error),
+            Some(Ok(Err(_))) => io::Error::other("ZeroTier worker exited before local admission"),
+            Some(Err(_)) => io::Error::new(
+                io::ErrorKind::TimedOut,
+                "ZeroTier local admission timed out",
+            ),
+            None => io::Error::new(io::ErrorKind::Interrupted, "ZeroTier admission cancelled"),
+        };
+        egress.set(false);
+        // This ownership stays with the current reader until the SDK thread joins.
+        let _ = tokio::task::spawn_blocking(move || drop(worker)).await;
+        Err(failure)
     }
 }
 
@@ -949,52 +1050,113 @@ async fn retire_overlay(overlay: Option<LiveOverlay>, lanes: Option<OwnerLanes>)
 }
 
 #[cfg(all(target_os = "android", feature = "zerotier"))]
-async fn replace_overlay(
-    target: Overlay,
-    active: &mut Option<LiveOverlay>,
-    lanes: &mut Option<OwnerLanes>,
-    ingress: &ClashIngress,
-    out: &crate::tun_egress::Tx,
-) -> Result<bool, String> {
-    if active.is_none() && target.is_none() {
-        return Ok(true);
-    }
-    // A live replacement could open the same identity/state concurrently.
-    // Changes to the static Clash gate or DNS interception need a new
-    // native TUN forwarding generation instead. Public IPv4 changes are
-    // intentional when the user enables default-route ownership; the same
-    // fail-closed classifier used at cold start handles them without edits.
-    if active.is_some() && target.is_some() {
-        return Ok(false);
-    }
-    if !crate::zerotier_config::hot_overlay_allowed(
-        active.as_ref().map(|old| old.worker.config.as_ref()),
-        target.as_ref().map(|(_, config)| config),
-    ) {
-        return Ok(false);
-    }
-    if let Some((root, config)) = target {
-        let next = LiveOverlay::start(root, config, out).map_err(|err| err.to_string())?;
-        *lanes = make_owner_lanes(&next, ingress);
-        *active = Some(next);
-    } else {
-        retire_overlay(active.take(), lanes.take()).await;
-    }
-    Ok(true)
+struct PendingOverlayChange {
+    task: tokio::task::JoinHandle<io::Result<Option<LiveOverlay>>>,
+    reply: tokio::sync::oneshot::Sender<Result<bool, String>>,
+    claim: Arc<CommandClaim>,
+    cancel: tokio_util::sync::CancellationToken,
 }
 
 #[cfg(all(target_os = "android", feature = "zerotier"))]
-async fn handle_overlay_command(
+async fn poll_overlay_change(
+    pending: &mut Option<PendingOverlayChange>,
+) -> io::Result<Option<LiveOverlay>> {
+    match pending {
+        Some(change) => (&mut change.task).await.map_err(io::Error::other)?,
+        None => std::future::pending().await,
+    }
+}
+
+#[cfg(all(target_os = "android", feature = "zerotier"))]
+fn begin_overlay_change(
     command: OverlayCommand,
     active: &mut Option<LiveOverlay>,
     lanes: &mut Option<OwnerLanes>,
-    ingress: &ClashIngress,
     out: &crate::tun_egress::Tx,
-) {
-    if command.claim.claim() {
-        let result = replace_overlay(command.target, active, lanes, ingress, out).await;
-        let _ = command.reply.send(result);
+) -> Option<PendingOverlayChange> {
+    if !command.claim.claim() {
+        return None;
     }
+    let OverlayCommand {
+        target,
+        reply,
+        claim,
+    } = command;
+    if active.is_none() && target.is_none() {
+        let _ = reply.send(Ok(true));
+        return None;
+    }
+    // Never overlap workers sharing identity. Static tunnel policy changes
+    // must continue to use the replacement attachment path.
+    if (active.is_some() && target.is_some())
+        || !crate::zerotier_config::hot_overlay_allowed(
+            active.as_ref().map(|old| old.worker.config.as_ref()),
+            target.as_ref().map(|(_, config)| config),
+        )
+    {
+        let _ = reply.send(Ok(false));
+        return None;
+    }
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let task = if let Some((root, config)) = target {
+        let out = out.clone();
+        let cancelled = cancel.clone();
+        tokio::spawn(async move {
+            LiveOverlay::start(root, config, &out, cancelled)
+                .await
+                .map(Some)
+        })
+    } else {
+        if !claim.reserve_publication() {
+            return None;
+        }
+        let previous = active.take();
+        if let Some(previous) = previous.as_ref() {
+            previous.egress.set(false);
+        }
+        let lanes = lanes.take();
+        tokio::spawn(async move {
+            retire_overlay(previous, lanes).await;
+            Ok(None)
+        })
+    };
+    Some(PendingOverlayChange {
+        task,
+        reply,
+        claim,
+        cancel,
+    })
+}
+
+#[cfg(all(target_os = "android", feature = "zerotier"))]
+fn complete_overlay_change(
+    change: PendingOverlayChange,
+    result: io::Result<Option<LiveOverlay>>,
+    active: &mut Option<LiveOverlay>,
+    lanes: &mut Option<OwnerLanes>,
+    ingress: &ClashIngress,
+) -> Option<PendingOverlayChange> {
+    let reported = match result {
+        Ok(Some(work)) if !change.claim.reserve_publication() => {
+            return Some(PendingOverlayChange {
+                task: tokio::spawn(async move {
+                    retire_overlay(Some(work), None).await;
+                    Ok(None)
+                }),
+                ..change
+            });
+        }
+        Ok(Some(work)) => {
+            work.egress.set(true);
+            *lanes = make_owner_lanes(&work, ingress);
+            *active = Some(work);
+            Ok(true)
+        }
+        Ok(None) => Ok(true),
+        Err(error) => Err(error.to_string()),
+    };
+    let _ = change.reply.send(reported);
+    None
 }
 
 #[cfg(all(target_os = "android", feature = "zerotier"))]
@@ -1084,6 +1246,8 @@ impl ClashIngress {
                     let Some(parsed) = parse_udp_packet(&request) else {
                         return;
                     };
+                    #[cfg(all(target_os = "android", feature = "zerotier"))]
+                    let mut direct_dns = None;
                     let response_payload = match flow_exit(
                         gate.as_deref(),
                         owner::IPPROTO_UDP,
@@ -1100,10 +1264,12 @@ impl ClashIngress {
                         }
                         #[cfg(all(target_os = "android", feature = "zerotier"))]
                         FlowExit::Direct(_) if DnsHijackPolicy::is_vpn_endpoint(parsed.dst) => {
-                            let Some(bytes) = crate::direct_exit::system_dns(parsed.payload).await
+                            let Some((bytes, ticket)) =
+                                crate::direct_exit::system_dns(parsed.payload).await
                             else {
                                 return;
                             };
+                            direct_dns = Some(ticket);
                             bytes
                         }
                         #[cfg(feature = "zerotier")]
@@ -1113,7 +1279,11 @@ impl ClashIngress {
                         return;
                     };
                     #[cfg(all(target_os = "android", feature = "zerotier"))]
-                    egress.enqueue_at(reply_pkt, generation.clone());
+                    if let Some(ticket) = direct_dns {
+                        egress.enqueue_direct_at(reply_pkt, generation.clone(), ticket);
+                    } else {
+                        egress.enqueue_at(reply_pkt, generation.clone());
+                    }
                     #[cfg(not(all(target_os = "android", feature = "zerotier")))]
                     egress.enqueue(reply_pkt);
                 };
@@ -1842,6 +2012,15 @@ mod tests {
         assert!(begun.claim());
         assert!(!begun.cancel_before_apply());
         assert!(!begun.claim());
+        let abandoned = CommandClaim::default();
+        assert!(abandoned.claim());
+        assert!(abandoned.abandon_admission());
+        assert!(!abandoned.reserve_publication());
+
+        let published = CommandClaim::default();
+        assert!(published.claim());
+        assert!(published.reserve_publication());
+        assert!(!published.abandon_admission());
     }
 
     #[tokio::test]
@@ -2584,6 +2763,7 @@ mod tests {
                         socket.into(),
                         false,
                         DnsHijackPolicy::default(),
+                        None,
                         #[cfg(all(target_os = "android", feature = "zerotier"))]
                         None,
                         #[cfg(all(target_os = "android", feature = "zerotier"))]
@@ -2597,6 +2777,21 @@ mod tests {
             .expect("closed reader must not leave background tasks waiting")
             .expect_err("EOF must be observable as an error");
         assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
+    }
+
+    #[test]
+    fn readiness_failure_requires_a_clean_ack_before_retry() {
+        let _serial = SERIAL.lock();
+        // /dev/null is a valid fd, but cannot be registered with epoll.
+        let non_pollable = std::fs::File::open("/dev/null").unwrap();
+        let error = start(non_pollable.as_raw_fd(), 0).unwrap_err();
+        assert_eq!(error, "TUN worker exited before ready");
+        assert!(TUN2SOCKS_TASK.lock().is_none());
+        assert!(!TUN2SOCKS_ACTIVE.load(Ordering::SeqCst));
+
+        let (tun, _peer) = std::os::unix::net::UnixDatagram::pair().unwrap();
+        start(tun.as_raw_fd(), 0).unwrap();
+        assert!(stop());
     }
 
     /// With the reader asleep on an idle fd, stop() has to wake it rather

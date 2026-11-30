@@ -46,21 +46,29 @@ mod inner {
         }
     }
 
-    pub(super) fn direct_dns(payload: &[u8]) -> Option<Vec<u8>> {
+    #[cfg(feature = "zerotier")]
+    pub(super) fn direct_dns(
+        payload: &[u8],
+    ) -> Option<(Vec<u8>, crate::tun_egress::direct_dns::Ticket)> {
         use jni::objects::{JByteArray, JValue};
         let service = DIRECT.read().clone()?;
+        let (revision, ticket) = service.direct_dns_path.capture(&service.direct_dns_epoch)?;
+        let revision = i64::try_from(revision).ok()?;
         let mut env = service.jvm.attach_current_thread().ok()?;
         let query = env.byte_array_from_slice(payload).ok()?;
         let result = env
             .call_method(
                 &service.service,
                 "resolveDirectDns",
-                "([B)[B",
-                &[JValue::Object(query.as_ref())],
+                "([BJ)[B",
+                &[JValue::Object(query.as_ref()), JValue::Long(revision)],
             )
             .and_then(|v| v.l());
         match result {
-            Ok(value) if !value.is_null() => env.convert_byte_array(JByteArray::from(value)).ok(),
+            Ok(value) if !value.is_null() && ticket.is_current() => env
+                .convert_byte_array(JByteArray::from(value))
+                .ok()
+                .map(|bytes| (bytes, ticket)),
             Ok(_) => None,
             Err(_) => {
                 let _ = env.exception_clear();
@@ -73,13 +81,27 @@ mod inner {
     pub(super) struct VpnSocketProtector {
         jvm: JavaVM,
         service: GlobalRef,
+        #[cfg(feature = "zerotier")]
+        direct_dns_epoch: Arc<crate::tun_egress::direct_dns::Epoch>,
+        #[cfg(feature = "zerotier")]
+        direct_dns_path: Arc<crate::tun_egress::direct_dns::RunPath>,
     }
 
     impl VpnSocketProtector {
-        fn new(env: &jni::JNIEnv, service: &jni::objects::JObject) -> jni::errors::Result<Self> {
+        fn new(
+            env: &jni::JNIEnv,
+            service: &jni::objects::JObject,
+            #[cfg(feature = "zerotier")] direct_dns_path: Arc<
+                crate::tun_egress::direct_dns::RunPath,
+            >,
+        ) -> jni::errors::Result<Self> {
             Ok(Self {
                 jvm: env.get_java_vm()?,
                 service: env.new_global_ref(service)?,
+                #[cfg(feature = "zerotier")]
+                direct_dns_epoch: Arc::default(),
+                #[cfg(feature = "zerotier")]
+                direct_dns_path,
             })
         }
     }
@@ -113,16 +135,54 @@ mod inner {
     pub(super) fn install(
         env: &jni::JNIEnv,
         service: &jni::objects::JObject,
-    ) -> jni::errors::Result<()> {
-        let protector = Arc::new(VpnSocketProtector::new(env, service)?);
-        *DIRECT.write() = Some(protector.clone());
+        #[cfg(feature = "zerotier")] direct_dns_path: Arc<crate::tun_egress::direct_dns::RunPath>,
+    ) -> Result<(), String> {
+        let protector = Arc::new(
+            VpnSocketProtector::new(
+                env,
+                service,
+                #[cfg(feature = "zerotier")]
+                direct_dns_path,
+            )
+            .map_err(|error| error.to_string())?,
+        );
+        {
+            let mut current = DIRECT.write();
+            #[cfg(feature = "zerotier")]
+            {
+                if !protector
+                    .direct_dns_path
+                    .attach(&protector.direct_dns_epoch)
+                {
+                    return Err("direct DNS run has already retired".into());
+                }
+                if let Some(previous) = current.as_ref() {
+                    previous.direct_dns_path.detach(&previous.direct_dns_epoch);
+                }
+            }
+            *current = Some(protector.clone());
+        }
         meow_common::set_socket_protector(protector);
         crate::logging::bridge_log("protect: SocketProtector installed");
         Ok(())
     }
 
+    #[cfg(feature = "zerotier")]
+    pub(super) fn detach_direct_dns() {
+        if let Some(current) = DIRECT.read().as_ref() {
+            current.direct_dns_path.detach(&current.direct_dns_epoch);
+        }
+    }
+
     pub(super) fn clear() {
-        *DIRECT.write() = None;
+        {
+            let mut current = DIRECT.write();
+            #[cfg(feature = "zerotier")]
+            if let Some(previous) = current.as_ref() {
+                previous.direct_dns_path.detach(&previous.direct_dns_epoch);
+            }
+            *current = None;
+        }
         meow_common::clear_socket_protector();
         crate::logging::bridge_log("protect: SocketProtector cleared");
     }
@@ -136,8 +196,24 @@ mod inner {
 /// Install the global protector. Called from `nativeStartTun2Socks` with the
 /// live `VpnService` reference; safe to call again across VPN restarts.
 #[cfg(target_os = "android")]
-pub fn install(env: &jni::JNIEnv, service: &jni::objects::JObject) -> jni::errors::Result<()> {
-    inner::install(env, service)
+pub fn install(
+    env: &jni::JNIEnv,
+    service: &jni::objects::JObject,
+    #[cfg(feature = "zerotier")] direct_dns_path: std::sync::Arc<
+        crate::tun_egress::direct_dns::RunPath,
+    >,
+) -> Result<(), String> {
+    inner::install(
+        env,
+        service,
+        #[cfg(feature = "zerotier")]
+        direct_dns_path,
+    )
+}
+
+#[cfg(all(target_os = "android", feature = "zerotier"))]
+pub(crate) fn detach_direct_dns() {
+    inner::detach_direct_dns();
 }
 
 /// Remove the protector on VPN tear-down.
@@ -150,7 +226,7 @@ pub fn direct(fd: std::os::fd::RawFd) -> std::io::Result<()> {
     inner::direct(fd)
 }
 
-#[cfg(target_os = "android")]
-pub fn direct_dns(payload: &[u8]) -> Option<Vec<u8>> {
+#[cfg(all(target_os = "android", feature = "zerotier"))]
+pub fn direct_dns(payload: &[u8]) -> Option<(Vec<u8>, crate::tun_egress::direct_dns::Ticket)> {
     inner::direct_dns(payload)
 }

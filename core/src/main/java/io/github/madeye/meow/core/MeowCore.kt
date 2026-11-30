@@ -83,7 +83,10 @@ object MeowCore {
     external fun nativeProfileIpv6(yaml: String): Int
 
     /** True only after the TUN worker and native engine have stopped. Off Main. */
-    external fun nativeStopEngine(): Boolean
+    external fun nativeStopEngine(runTicket: String): Boolean
+    // Native worker still owns the attachment; do not establish a rollback before its ACK.
+    const val TUN_RETIREMENT_PENDING = -2
+
     external fun nativeStartTun2Socks(
         vpnService: Any,
         fd: Int,
@@ -91,9 +94,12 @@ object MeowCore {
         overlayRoot: String,
         overlaySettings: String,
         blockAppUdp443: Boolean,
+        runTicket: String,
+        attachment: Long,
     ): Int
     /** Stop the forwarding stack only; keep the live engine and controller. Off Main. */
-    external fun nativeStopTun2Socks(): Boolean
+    external fun nativeStopTun2Socks(runTicket: String, attachment: Long): Boolean
+    external fun nativeOwnsTunAttachment(runTicket: String, attachment: Long): Boolean
     external fun nativeIsRunning(): Boolean
     external fun nativeGetUploadTraffic(): Long
     external fun nativeGetDownloadTraffic(): Long
@@ -196,4 +202,5 @@ object MeowCore {
      * Returns at once. Requests from an older [runTicket] do not reach the current engine.
      */
     external fun nativeResetOutboundForRun(runTicket: String, network: String)
+    external fun nativeAdvanceDirectDnsForRun(runTicket: String, revision: Long, available: Boolean): Boolean
 }

@@ -6,7 +6,7 @@
     java.lang.String packageForUid(int);
     java.lang.String[] packagesForOverlayUid(int);
     byte[] resolveDirectDns(byte[]);
-    void recordUnexpectedTunExit(int);
+    void recordUnexpectedTunExit(long,int);
 }
 
 # Optional JNI class; absent in Lite.

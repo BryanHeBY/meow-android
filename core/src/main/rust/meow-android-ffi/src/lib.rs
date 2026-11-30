@@ -110,6 +110,8 @@ pub(crate) struct EngineState {
     /// proxies too, as no group may reach them (`outbound`).
     pub(crate) proxy_providers: Arc<DashMap<String, Arc<ProxyProvider>>>,
     outbound_reset: Arc<outbound::ResetFence>,
+    #[cfg(any(test, all(target_os = "android", feature = "zerotier")))]
+    direct_dns_path: Arc<tun_egress::direct_dns::RunPath>,
     controllers: Option<ControllerTasks>,
 }
 
@@ -126,6 +128,9 @@ struct ControllerTasks {
 }
 
 pub(crate) static ENGINE: Mutex<Option<EngineState>> = Mutex::new(None);
+// Serialize native attachment admission and post-ACK cleanup across service instances.
+#[cfg(target_os = "android")]
+static ANDROID_TUN_LIFECYCLE: Mutex<Option<i64>> = Mutex::new(None);
 pub(crate) static HOME_DIR: Mutex<Option<String>> = Mutex::new(None);
 // Overwritten on every engine start (and cleared on stop) so tun2socks' DNS
 // intercept always queries the current session's resolver, not the first one.
@@ -653,6 +658,8 @@ async fn start_engine_async(
             live_dns,
             proxy_providers,
             outbound_reset: Arc::default(),
+            #[cfg(any(test, all(target_os = "android", feature = "zerotier")))]
+            direct_dns_path: Arc::default(),
             controllers,
         },
         app_port,
@@ -788,8 +795,68 @@ pub extern "system" fn Java_io_github_madeye_meow_core_MeowCore_nativeStartEngin
     }
 }
 
-/// Empty means "keep the config's `mode:`". An unknown value is logged and
-/// ignored rather than failing the start: a stale pick must not brick the VPN.
+#[cfg(any(test, all(target_os = "android", feature = "zerotier")))]
+fn direct_dns_path_for_run(
+    owner: Option<(
+        &app_controller::AppController,
+        &Arc<tun_egress::direct_dns::RunPath>,
+    )>,
+    run_ticket: &[u8],
+) -> Option<Arc<tun_egress::direct_dns::RunPath>> {
+    let (controller, path) = owner?;
+    controller.matches_run(run_ticket).then(|| Arc::clone(path))
+}
+
+#[cfg(any(test, all(target_os = "android", feature = "zerotier")))]
+fn advance_direct_dns_for_run(run_ticket: &str, revision: u64, available: bool) -> bool {
+    let path = {
+        let engine = ENGINE.lock();
+        let owner = engine.as_ref().and_then(|state| {
+            Some((
+                state.controllers.as_ref()?.app_controller.as_ref(),
+                &state.direct_dns_path,
+            ))
+        });
+        direct_dns_path_for_run(owner, run_ticket.as_bytes())
+    };
+    path.is_some_and(|path| path.advance(revision, available))
+}
+
+/// Notification exclusively for raw DIRECT DNS delivery.
+#[no_mangle]
+pub extern "system" fn Java_io_github_madeye_meow_core_MeowCore_nativeAdvanceDirectDnsForRun(
+    mut env: JNIEnv,
+    _class: JClass,
+    run_ticket: JString,
+    revision: jni::sys::jlong,
+    available: jboolean,
+) -> jboolean {
+    #[cfg(all(target_os = "android", feature = "zerotier"))]
+    {
+        let Ok(run_ticket) = env.get_string(&run_ticket) else {
+            return JNI_FALSE;
+        };
+        let Ok(revision) = u64::try_from(revision) else {
+            return JNI_FALSE;
+        };
+        if advance_direct_dns_for_run(
+            &run_ticket.to_string_lossy(),
+            revision,
+            available != JNI_FALSE,
+        ) {
+            JNI_TRUE
+        } else {
+            JNI_FALSE
+        }
+    }
+    #[cfg(not(all(target_os = "android", feature = "zerotier")))]
+    {
+        // Lite has no raw DIRECT DNS path; network observation stays usable.
+        let _ = (&mut env, run_ticket, revision, available);
+        JNI_TRUE
+    }
+}
+
 fn parse_mode_override(raw: &str) -> Option<TunnelMode> {
     if raw.is_empty() {
         return None;
@@ -803,12 +870,49 @@ fn parse_mode_override(raw: &str) -> Option<TunnelMode> {
     }
 }
 
+#[cfg(target_os = "android")]
+fn android_engine_authorized(state: &EngineState, header: &str) -> bool {
+    header.strip_prefix("Meow-Run ").is_some_and(|ticket| {
+        state
+            .controllers
+            .as_ref()
+            .is_some_and(|controllers| controllers.app_controller.matches_run(ticket.as_bytes()))
+    })
+}
+
 #[no_mangle]
 pub extern "system" fn Java_io_github_madeye_meow_core_MeowCore_nativeStopEngine(
-    _env: JNIEnv,
+    mut env: JNIEnv,
     _class: JClass,
+    run_ticket: JString,
 ) -> jboolean {
+    #[cfg(target_os = "android")]
+    let mut lifecycle = ANDROID_TUN_LIFECYCLE.lock();
+    #[cfg(target_os = "android")]
+    {
+        let ticket = env
+            .get_string(&run_ticket)
+            .ok()
+            .map(|s| s.to_string_lossy().into_owned());
+        let engine = ENGINE.lock();
+        let Some(engine) = engine.as_ref() else {
+            return JNI_TRUE;
+        };
+        // A superseded run is already retired; acknowledge only its cleanup.
+        if !ticket
+            .as_deref()
+            .is_some_and(|ticket| android_engine_authorized(engine, ticket))
+        {
+            return JNI_TRUE;
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = (&mut env, run_ticket);
     if stop_engine() {
+        #[cfg(target_os = "android")]
+        {
+            *lifecycle = None;
+        }
         JNI_TRUE
     } else {
         JNI_FALSE
@@ -831,6 +935,8 @@ fn stop_engine() -> bool {
         // A queued reset can still own the old Tunnel, but not the shared
         // DNS pools or logbook once the next run may start.
         state.outbound_reset.retire();
+        #[cfg(any(test, all(target_os = "android", feature = "zerotier")))]
+        state.direct_dns_path.retire();
     }
     // Under the lock: a start or a DNS switch (`live_dns`) still running
     // would otherwise install its resolver after this.
@@ -894,6 +1000,8 @@ pub extern "system" fn Java_io_github_madeye_meow_core_MeowCore_nativeStartTun2S
     overlay_root: JString,
     overlay_settings: JString,
     block_app_udp443: jboolean,
+    run_ticket: JString,
+    attachment: i64,
 ) -> jint {
     logging::bridge_log(&format!(
         "nativeStartTun2Socks: fd={}, dns={}",
@@ -906,7 +1014,39 @@ pub extern "system" fn Java_io_github_madeye_meow_core_MeowCore_nativeStartTun2S
     }
 
     #[cfg(target_os = "android")]
+    let mut lifecycle = ANDROID_TUN_LIFECYCLE.lock();
+    #[cfg(not(target_os = "android"))]
+    let _ = (run_ticket, attachment);
+    #[cfg(target_os = "android")]
+    let mut retirement_pending = false;
+    #[cfg(not(target_os = "android"))]
+    let retirement_pending = false;
+    #[cfg(target_os = "android")]
     let start = (|| -> Result<(), String> {
+        if attachment <= 0 || lifecycle.is_some() {
+            return Err("invalid or still-owned TUN attachment".into());
+        }
+        let ticket: String = env
+            .get_string(&run_ticket)
+            .map_err(|_| "invalid TUN attachment owner")?
+            .into();
+        let direct_dns_path = {
+            let engine = ENGINE.lock();
+            let state = engine
+                .as_ref()
+                .filter(|state| android_engine_authorized(state, &ticket))
+                .ok_or("native engine does not own this TUN attachment")?;
+            #[cfg(feature = "zerotier")]
+            {
+                Arc::clone(&state.direct_dns_path)
+            }
+            #[cfg(not(feature = "zerotier"))]
+            {
+                let _ = state;
+            }
+        };
+        #[cfg(not(feature = "zerotier"))]
+        let _ = direct_dns_path;
         let json: String = env
             .get_string(&overlay_settings)
             .map_err(|_| "invalid TUN session settings")?
@@ -936,8 +1076,11 @@ pub extern "system" fn Java_io_github_madeye_meow_core_MeowCore_nativeStartTun2S
                             .call_method(
                                 service.as_obj(),
                                 "recordUnexpectedTunExit",
-                                "(I)V",
-                                &[jni::objects::JValue::Int(code)],
+                                "(JI)V",
+                                &[
+                                    jni::objects::JValue::Long(attachment),
+                                    jni::objects::JValue::Int(code),
+                                ],
                             )
                             .is_err()
                         {
@@ -956,10 +1099,16 @@ pub extern "system" fn Java_io_github_madeye_meow_core_MeowCore_nativeStartTun2S
             report_exit,
             #[cfg(feature = "zerotier")]
             meow_enabled,
+            &mut retirement_pending,
             || {
                 // A rejected start must not replace either active app hook.
-                protect::install(&env, &vpn_service)
-                    .map_err(|e| format!("install VpnService socket protector: {e}"))?;
+                protect::install(
+                    &env,
+                    &vpn_service,
+                    #[cfg(feature = "zerotier")]
+                    direct_dns_path,
+                )
+                .map_err(|e| format!("install VpnService socket protector: {e}"))?;
                 owner::install(&mut env, &vpn_service);
                 Ok(())
             },
@@ -975,6 +1124,10 @@ pub extern "system" fn Java_io_github_madeye_meow_core_MeowCore_nativeStartTun2S
             tun2socks::DnsHijackPolicy::default(),
         )
     };
+    #[cfg(target_os = "android")]
+    if start.is_ok() || retirement_pending {
+        *lifecycle = Some(attachment);
+    }
     match start {
         Ok(()) => {
             logging::bridge_log("nativeStartTun2Socks: started successfully");
@@ -983,19 +1136,78 @@ pub extern "system" fn Java_io_github_madeye_meow_core_MeowCore_nativeStartTun2S
         Err(e) => {
             logging::bridge_log(&format!("nativeStartTun2Socks: ERROR: {}", e));
             set_error(e);
-            -1
+            if retirement_pending {
+                -2
+            } else {
+                -1
+            }
         }
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_io_github_madeye_meow_core_MeowCore_nativeOwnsTunAttachment(
+    mut env: JNIEnv,
+    _class: JClass,
+    run_ticket: JString,
+    attachment: i64,
+) -> jboolean {
+    #[cfg(target_os = "android")]
+    {
+        let Ok(ticket) = env.get_string(&run_ticket) else {
+            return JNI_FALSE;
+        };
+        let ticket = ticket.to_string_lossy();
+        let lifecycle = ANDROID_TUN_LIFECYCLE.lock();
+        let engine = ENGINE.lock();
+        if lifecycle.unwrap_or(0) == attachment
+            && engine
+                .as_ref()
+                .is_some_and(|state| android_engine_authorized(state, &ticket))
+        {
+            return JNI_TRUE;
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = (&mut env, run_ticket, attachment);
+    JNI_FALSE
 }
 
 /// Stops only raw packet forwarding. The engine, protected sockets,
 /// controller API, fake-IP and selector state do not belong to the TUN fd.
 #[no_mangle]
 pub extern "system" fn Java_io_github_madeye_meow_core_MeowCore_nativeStopTun2Socks(
-    _env: JNIEnv,
+    mut env: JNIEnv,
     _class: JClass,
+    run_ticket: JString,
+    attachment: i64,
 ) -> jboolean {
+    #[cfg(target_os = "android")]
+    let mut lifecycle = ANDROID_TUN_LIFECYCLE.lock();
+    #[cfg(target_os = "android")]
+    {
+        let Ok(ticket) = env.get_string(&run_ticket) else {
+            return JNI_FALSE;
+        };
+        let ticket = ticket.to_string_lossy();
+        let engine = ENGINE.lock();
+        if !engine
+            .as_ref()
+            .is_some_and(|state| android_engine_authorized(state, &ticket))
+            || lifecycle.unwrap_or(0) != attachment
+        {
+            return JNI_FALSE;
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = (&mut env, run_ticket, attachment);
     if tun2socks::stop() {
+        #[cfg(target_os = "android")]
+        {
+            *lifecycle = None;
+        }
+        #[cfg(all(target_os = "android", feature = "zerotier"))]
+        protect::detach_direct_dns();
         // UDP NAT entries belong to the old TUN readers. Close those sessions
         // so the new forwarding generation doesn't reuse pending replies.
         if let Some(engine) = ENGINE.lock().as_ref() {
@@ -1367,6 +1579,81 @@ mod tests {
             &meow_common::host_resolver().unwrap(),
             &current
         ));
+    }
+
+    #[test]
+    fn direct_dns_capability_selects_only_the_current_owner_without_listeners() {
+        use super::*;
+        let old_ticket = "a".repeat(64);
+        let current_ticket = "b".repeat(64);
+        let old = app_controller::AppController::new(old_ticket.clone()).unwrap();
+        let current = app_controller::AppController::new(current_ticket.clone()).unwrap();
+        let old_path = Arc::new(tun_egress::direct_dns::RunPath::default());
+        let current_path = Arc::new(tun_egress::direct_dns::RunPath::default());
+
+        assert!(direct_dns_path_for_run(None, old_ticket.as_bytes()).is_none());
+        let previous = direct_dns_path_for_run(Some((&old, &old_path)), old_ticket.as_bytes())
+            .expect("the previous capability resolves only its previous owner");
+        assert!(Arc::ptr_eq(&previous, &old_path));
+        assert!(
+            direct_dns_path_for_run(Some((&current, &current_path)), old_ticket.as_bytes())
+                .is_none()
+        );
+        let selected =
+            direct_dns_path_for_run(Some((&current, &current_path)), current_ticket.as_bytes())
+                .expect("the current capability resolves its owner");
+        assert!(Arc::ptr_eq(&selected, &current_path));
+        assert!(!Arc::ptr_eq(&selected, &previous));
+    }
+
+    #[test]
+    fn direct_dns_notice_is_restricted_to_one_engine_run() {
+        use super::*;
+        let _serial = test_support::SERIAL.lock();
+        let root =
+            std::env::temp_dir().join(format!("meow-direct-dns-notice-{}", std::process::id()));
+        let home = root.join("meow");
+        std::fs::create_dir_all(&home).unwrap();
+        *HOME_DIR.lock() = Some(home.to_str().unwrap().into());
+        struct Cleanup(std::path::PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                stop_engine();
+                *HOME_DIR.lock() = None;
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _cleanup = Cleanup(root);
+        std::fs::write(
+            home.join("config.yaml"),
+            "logbook: {enable: false}\nrules: ['MATCH,DIRECT']\n",
+        )
+        .unwrap();
+        let current = "a".repeat(64);
+        let stale = "b".repeat(64);
+        let port = start_engine(
+            Some(ControllerConfig {
+                dashboard_addr: "127.0.0.1:0".into(),
+                dashboard_secret: "fixture".into(),
+                capability: current.clone(),
+            }),
+            None,
+            engine::DnsUpstreams::Builtin,
+            51,
+            false,
+        );
+        assert!(port > 0, "{}", get_error());
+        assert!(!advance_direct_dns_for_run(&stale, 3, false));
+        assert!(advance_direct_dns_for_run(&current, 3, true));
+        assert!(!advance_direct_dns_for_run(&current, 2, false));
+        let path = Arc::clone(&ENGINE.lock().as_ref().unwrap().direct_dns_path);
+        let attachment = Arc::new(tun_egress::direct_dns::Epoch::default());
+        assert!(path.attach(&attachment));
+        assert_eq!(path.capture(&attachment).unwrap().0, 3);
+        assert!(stop_engine());
+        assert!(!advance_direct_dns_for_run(&current, 4, true));
+        assert!(!path.advance(5, true));
+        assert!(attachment.capture().is_none());
     }
 
     #[test]

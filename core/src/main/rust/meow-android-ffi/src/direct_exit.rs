@@ -196,7 +196,9 @@ fn dns_response(query: &[u8], answer: &[u8]) -> bool {
 }
 
 #[cfg(target_os = "android")]
-pub(crate) async fn system_dns(query: &[u8]) -> Option<Vec<u8>> {
+pub(crate) async fn system_dns(
+    query: &[u8],
+) -> Option<(Vec<u8>, crate::tun_egress::direct_dns::Ticket)> {
     // The Java resolver blocks outside Tokio and is cancelled on timeout.
     if !dns_query(query) {
         return None;
@@ -206,11 +208,12 @@ pub(crate) async fn system_dns(query: &[u8]) -> Option<Vec<u8>> {
     let query = query.to_vec();
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        crate::protect::direct_dns(&query).filter(|answer| dns_response(&query, answer))
+        crate::protect::direct_dns(&query).filter(|(answer, _)| dns_response(&query, answer))
     })
     .await
     .ok()
     .flatten()
+    .filter(|(_, ticket)| ticket.is_current())
 }
 
 #[cfg(test)]

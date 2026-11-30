@@ -106,10 +106,11 @@ class MeowInstance(profile: ClashProfile) {
     // Set once the engine is up, for the Statistics screen; see sessionStats.
     @Volatile private var meter: NetworkTrafficMeter? = null
     private var networks: DefaultNetwork? = null
-    private val physicalPaths = PhysicalNetworkEpochs<Network>()
-    internal val physicalNetwork: Network? get() = physicalPaths.current?.network
-    internal fun directDnsPath(): PhysicalNetworkEpochs.Path<Network>? = physicalPaths.current
-    internal fun isCurrentDirectDnsPath(path: PhysicalNetworkEpochs.Path<Network>): Boolean = physicalPaths.isCurrent(path)
+    @Volatile private var physicalPaths: PhysicalNetworkEpochs<Network>? = null
+    internal val physicalNetwork: Network? get() = physicalPaths?.observedNetwork
+    internal fun directDnsPath(): PhysicalNetworkEpochs.Path<Network>? = physicalPaths?.current
+    internal fun isCurrentDirectDnsPath(path: PhysicalNetworkEpochs.Path<Network>): Boolean =
+        physicalPaths?.isCurrent(path) == true
     internal var controllerEndpoint: ControllerEndpoint? = null
         private set
 
@@ -181,12 +182,16 @@ class MeowInstance(profile: ClashProfile) {
         }
         val meter = NetworkTrafficMeter(startedAt = System.currentTimeMillis())
         var outbound: Network? = null
+        val paths = PhysicalNetworkEpochs<Network> { revision, available ->
+            MeowCore.nativeAdvanceDirectDnsForRun(capability, revision, available)
+        }
+        physicalPaths = paths
         networks = DefaultNetwork(
             context,
-            onSelected = physicalPaths::selecting,
-            onLinks = { network, links -> physicalPaths.update(network, links.underlayLinks()) },
+            onSelected = paths::selecting,
+            onLinks = { network, links -> paths.update(network, links.underlayLinks()) },
         ) { network, capabilities ->
-            physicalPaths.select(network.takeIf {
+            paths.select(network.takeIf {
                 capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true
             })
             // Every network change also re-reads the zone: one that moves
@@ -229,24 +234,44 @@ class MeowInstance(profile: ClashProfile) {
     /** Whether the started engine's profile lets the VPN carry IPv6. */
     fun tunIpv6(): Boolean = MeowCore.nativeTunIpv6()
 
-    fun startTun2Socks(vpnService: android.net.VpnService, fd: Int, overlayConfig: String) {
+    class TunRetirementPending(message: String) : RuntimeException(message)
+
+    fun startTun2Socks(vpnService: android.net.VpnService, fd: Int, overlayConfig: String, attachment: Long) {
+        val capability = checkNotNull(controllerEndpoint).authorizationHeader()
         val result = MeowCore.nativeStartTun2Socks(
-            vpnService, fd, 1053, OverlayPlatform.rootPath(), overlayConfig, blockAppUdp443,
+            vpnService, fd, 1053, OverlayPlatform.rootPath(), overlayConfig, blockAppUdp443, capability, attachment,
         )
+        if (result == MeowCore.TUN_RETIREMENT_PENDING) {
+            throw TunRetirementPending(MeowCore.nativeGetLastError())
+        }
         if (result != 0) {
             throw RuntimeException("Failed to start tun2socks: ${MeowCore.nativeGetLastError()}")
         }
         Timber.d("MeowInstance: tun2socks started")
     }
 
+    fun ownsTunAttachment(attachment: Long): Boolean {
+        val endpoint = controllerEndpoint ?: return false
+        return MeowCore.nativeOwnsTunAttachment(endpoint.authorizationHeader(), attachment)
+    }
+
+    fun stopTun2Socks(attachment: Long): Boolean {
+        val endpoint = controllerEndpoint ?: return false
+        return MeowCore.nativeStopTun2Socks(endpoint.authorizationHeader(), attachment)
+    }
+
     suspend fun stop(): Boolean {
-        physicalPaths.retire()
+        physicalPaths?.retire()
+        physicalPaths = null
         networks?.stop()
         networks = null
         meter = null
-        controllerEndpoint = null
-        val stopped = withContext(Dispatchers.IO) { MeowCore.nativeStopEngine() }
-        if (stopped) Timber.d("MeowInstance: engine stopped")
+        val runTicket = controllerEndpoint?.authorizationHeader().orEmpty()
+        val stopped = withContext(Dispatchers.IO) { MeowCore.nativeStopEngine(runTicket) }
+        if (stopped) {
+            controllerEndpoint = null
+            Timber.d("MeowInstance: engine stopped")
+        }
         return stopped
     }
 

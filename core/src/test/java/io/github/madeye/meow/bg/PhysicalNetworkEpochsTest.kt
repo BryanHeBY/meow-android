@@ -53,6 +53,28 @@ class PhysicalNetworkEpochsTest {
     }
 
     @Test
+    fun scopeRejectionDoesNotPublishUntilTheNextNoticeIsAccepted() {
+        var accept = false
+        val revisions = mutableListOf<Long>()
+        val observed = PhysicalNetworkEpochs<String> { revision, _ ->
+            revisions += revision
+            accept
+        }
+        assertEquals(UnderlayChange.Initial, observed.select("wifi"))
+        assertEquals("wifi", observed.observedNetwork)
+        assertNull(observed.current)
+        accept = true
+        observed.update("wifi", links())
+        val ready = requireNotNull(observed.current)
+        assertEquals(listOf(1L, 2L), revisions)
+        accept = false
+        observed.update("wifi", links(servers = emptyList()))
+        assertNull(observed.current)
+        assertFalse(observed.isCurrent(ready))
+        assertEquals("wifi", observed.observedNetwork)
+    }
+
+    @Test
     fun anotherHandleAndAnotherRunNeverAcceptStaleResults() {
         val oldRun = PhysicalNetworkEpochs<String>()
         oldRun.select("a")
