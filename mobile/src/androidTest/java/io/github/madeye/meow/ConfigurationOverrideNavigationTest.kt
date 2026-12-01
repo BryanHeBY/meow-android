@@ -53,8 +53,12 @@ class ConfigurationOverrideNavigationTest {
         compose.onNodeWithTag("override_dns_hijack_help_close").performClick()
         compose.onNodeWithTag("override_dns_hijack_detail").assertDoesNotExist()
 
+        compose.onNodeWithTag("override_dns_hijack_default").assertDoesNotExist()
+        compose.onNodeWithTag("override_dns_hijack_on").assertIsSelected()
         compose.onNodeWithTag("override_dns_hijack_off").performScrollTo().performClick().assertIsSelected()
-        compose.onNodeWithTag("override_dns_hijack_default").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("save_configuration_override").assertIsEnabled()
+        compose.onNodeWithTag("save_dns").assertIsNotEnabled()
+        compose.onNodeWithTag("override_dns_hijack_on").performScrollTo().performClick().assertIsSelected()
     }
 
     @Test
