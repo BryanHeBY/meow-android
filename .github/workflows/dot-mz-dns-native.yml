@@ -1,0 +1,64 @@
+name: MeowZ synthetic DNS packet and owner validation
+on:
+  push:
+    branches: [dot-validation/mz-dns-native-b58]
+    paths: ['.github/workflows/dot-mz-dns-native.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.repository == 'BryanHeBY/meow-android' && github.ref == 'refs/heads/dot-validation/mz-dns-native-b58'
+    name: Native synthetic checks (${{ matrix.edition }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [Full, Lite]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify workflow-only child and exact app and core
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = b58c5b4b8facc9c401a914d856637346c4470f97
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/dot-mz-dns-native.yml
+          git checkout --detach b58c5b4b8facc9c401a914d856637346c4470f97
+          git submodule update --init --recursive
+          test "$(git -C vendor/meow-rs rev-parse HEAD)" = 488124b0c14964e553ef165b678e9092379a9b1e
+      - uses: dtolnay/rust-toolchain@1.98.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core/src/main/rust/meow-android-ffi
+          key: meowz-host-native-${{ matrix.edition }}
+      - name: Execute exact default-on, packet and lifecycle fixtures
+        working-directory: core/src/main/rust/meow-android-ffi
+        env:
+          EDITION: ${{ matrix.edition }}
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          set -euo pipefail
+          features=()
+          if [[ "$EDITION" == Lite ]]; then features=(--no-default-features); fi
+          gate() {
+            cargo test --locked --lib "${features[@]}" "$1" -- --test-threads=1 | tee "$RUNNER_TEMP/mz-test.log"
+            grep -E "test .*::$1 \.\.\. ok" "$RUNNER_TEMP/mz-test.log"
+            grep -F 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/mz-test.log"
+          }
+          gate native_session_dns_switch_has_identical_strict_boolean_defaults
+          gate raw_ipv4_uses_owner_dispatch_for_external_plain_dns_only
+          gate tun_tcp_dns_uses_live_resolver_for_split_and_repeated_queries
+          gate tun_tcp_dns_intercepts_ipv6_when_hijack_is_enabled
+          gate dns_hijack_does_not_capture_encrypted_dns_ports_or_change_upstream_transports
+          gate only_the_latest_epoch_can_commit_effects_and_retirement_revokes_it
+          gate a_switch_tears_down_the_running_engines_outbound_and_is_recorded
+          if [[ "$EDITION" == Full ]]; then
+            gate run_notice_precedes_attachment_and_rejects_old_or_retired_updates
+            gate only_an_available_current_epoch_can_publish
+            gate a_route_removed_during_lookup_never_leaks_to_clash_or_default
+            gate ready_udp_socket_wakes_without_a_tun_signal
+          fi
