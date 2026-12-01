@@ -6,10 +6,15 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.semantics.SemanticsProperties
+import io.github.madeye.meow.preference.ConfigurationOverride
+import io.github.madeye.meow.preference.ConfigurationOverrideStore
+import io.github.madeye.meow.preference.DnsSettingsStore
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -62,6 +67,52 @@ class ConfigurationOverrideNavigationTest {
         compose.onNodeWithTag("save_configuration_override").assertIsEnabled()
         compose.onNodeWithTag("save_dns").assertIsNotEnabled()
         interception.performClick().assertIsOn()
+    }
+
+    @Test
+    fun globalDnsInterceptionSavePersistsOffWithoutChangingResolverSettings() {
+        val overrides = ConfigurationOverrideStore.default
+        val original = overrides.load()
+        val resolverBefore = DnsSettingsStore.default.load()
+        try {
+            // Fixture runs only on a disposable instrumentation emulator.
+            // Explicitly seed the missing setting; test ordering cannot select it.
+            overrides.save(null, ConfigurationOverride())
+            compose.onNodeWithTag("tab_settings").performClick()
+            openGlobalOverride()
+            compose.onNodeWithTag("override_dns_hijack_switch")
+                .performScrollTo().assertIsOn().performClick().assertIsOff()
+            compose.onNodeWithTag("save_dns").assertIsNotEnabled()
+            compose.onNodeWithTag("save_configuration_override")
+                .performScrollTo().assertIsEnabled().performClick()
+            val savedMessage = compose.activity.getString(R.string.override_saved)
+            compose.waitUntil(timeoutMillis = 5_000) {
+                overrides.load().dnsHijacking == false &&
+                    compose.onAllNodesWithText(savedMessage).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(resolverBefore, DnsSettingsStore.default.load())
+
+            compose.activityRule.scenario.onActivity {
+                it.onBackPressedDispatcher.onBackPressed()
+            }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithTag("configuration_override").fetchSemanticsNodes().isNotEmpty()
+            }
+            openGlobalOverride()
+            compose.onNodeWithTag("override_dns_hijack_switch").performScrollTo().assertIsOff()
+            compose.onNodeWithTag("save_configuration_override").assertIsNotEnabled()
+            compose.onNodeWithTag("save_dns").assertIsNotEnabled()
+            assertEquals(resolverBefore, DnsSettingsStore.default.load())
+        } finally {
+            overrides.save(null, original)
+        }
+    }
+
+    private fun openGlobalOverride() {
+        compose.onNodeWithTag("configuration_override").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithTag("override_dns_hijack_switch").fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test
