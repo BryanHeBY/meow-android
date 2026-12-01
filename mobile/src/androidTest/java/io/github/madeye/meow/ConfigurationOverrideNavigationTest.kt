@@ -2,7 +2,8 @@ package io.github.madeye.meow
 
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -53,12 +54,14 @@ class ConfigurationOverrideNavigationTest {
         compose.onNodeWithTag("override_dns_hijack_help_close").performClick()
         compose.onNodeWithTag("override_dns_hijack_detail").assertDoesNotExist()
 
-        compose.onNodeWithTag("override_dns_hijack_default").assertDoesNotExist()
-        compose.onNodeWithTag("override_dns_hijack_on").assertIsSelected()
-        compose.onNodeWithTag("override_dns_hijack_off").performScrollTo().performClick().assertIsSelected()
+        for (tag in listOf("default", "on", "off")) {
+            compose.onNodeWithTag("override_dns_hijack_$tag").assertDoesNotExist()
+        }
+        val interception = compose.onNodeWithTag("override_dns_hijack_switch").performScrollTo()
+        interception.assertIsOn().performClick().assertIsOff()
         compose.onNodeWithTag("save_configuration_override").assertIsEnabled()
         compose.onNodeWithTag("save_dns").assertIsNotEnabled()
-        compose.onNodeWithTag("override_dns_hijack_on").performScrollTo().performClick().assertIsSelected()
+        interception.performClick().assertIsOn()
     }
 
     @Test

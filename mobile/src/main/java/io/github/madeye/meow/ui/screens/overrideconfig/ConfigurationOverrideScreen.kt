@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -274,12 +277,13 @@ private fun DnsInterceptionFields(
     onEdit: (ConfigurationOverride) -> Unit,
 ) {
     var showHelp by rememberSaveable { mutableStateOf(false) }
+    val title = stringResource(R.string.override_dns_hijack)
     Row(
         Modifier.fillMaxWidth().testTag("override_dns_hijack_heading"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SectionHeader(
-            stringResource(R.string.override_dns_hijack),
+            title,
             modifier = Modifier.weight(1f, fill = false),
         )
         IconButton(
@@ -288,11 +292,21 @@ private fun DnsInterceptionFields(
         ) {
             Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.override_dns_hijack_help))
         }
+        if (global) {
+            Switch(
+                checked = draft.interceptsPlainDns,
+                onCheckedChange = { onEdit(draft.copy(dnsHijacking = it)) },
+                enabled = enabled,
+                modifier = Modifier.testTag("override_dns_hijack_switch").semantics {
+                    contentDescription = title
+                },
+            )
+        }
     }
-    GlassCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+    if (!global) GlassCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         Column(Modifier.selectableGroup()) {
-            val selected = selectedDnsInterceptionChoice(global, draft.dnsHijacking)
-            for (choice in dnsInterceptionChoices(global)) {
+            val selected = selectedDnsInterceptionChoice(draft.dnsHijacking)
+            for (choice in DnsInterceptionChoice.entries) {
                 val (label, tag) = when (choice) {
                     DnsInterceptionChoice.Inherit -> R.string.override_inherit_global to "override_dns_hijack_default"
                     DnsInterceptionChoice.On -> R.string.override_dns_hijack_on to "override_dns_hijack_on"
