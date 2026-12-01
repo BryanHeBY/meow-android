@@ -1,0 +1,119 @@
+name: MeowZ exact Full ARM64 unsigned validation
+on:
+  push:
+    branches: [dot-validation/mz-unsigned-arm64-b58]
+    paths: ['.github/workflows/dot-mz-unsigned-arm64.yml']
+permissions:
+  contents: read
+jobs:
+  apk:
+    if: github.repository == 'BryanHeBY/meow-android' && github.ref == 'refs/heads/dot-validation/mz-unsigned-arm64-b58'
+    # ubuntu-24.04, not ubuntu-latest: ubuntu-26.04 ships libclang 22, and the
+    # bindgen 0.69 that madeye/lwip's build script uses reads its records with
+    # no fields ("no field `mtu` on type `lwip::netif`"). Move on once
+    # lwip's bindgen is 0.72 or newer.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Check validation child and detach to exact app source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = b58c5b4b8facc9c401a914d856637346c4470f97
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/dot-mz-unsigned-arm64.yml
+          git checkout --detach b58c5b4b8facc9c401a914d856637346c4470f97
+          git submodule update --init --recursive
+          test "$(git rev-parse HEAD)" = b58c5b4b8facc9c401a914d856637346c4470f97
+          test "$(git -C vendor/meow-rs rev-parse HEAD)" = 488124b0c14964e553ef165b678e9092379a9b1e
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cargo cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/cargo-ndk
+            core/src/main/rust/meow-android-ffi/target
+          key: cargo-${{ runner.os }}-arm64-release-${{ hashFiles('core/src/main/rust/**/Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-arm64-release-
+
+      - name: Install Android NDK
+        run: |
+          echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;28.2.13676358" "ndk;27.0.12077973"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - name: Install cargo-ndk
+        run: command -v cargo-ndk || cargo install cargo-ndk
+
+      - name: Gradle cache
+        uses: gradle/actions/setup-gradle@v6
+
+      # No KEYSTORE_PATH, so AGP leaves the release APK unsigned.
+      - name: Build release APK (arm64-v8a)
+        run: ./gradlew :mobile:assembleRelease -PTARGET_ABI=arm64 -PCARGO_PROFILE=release -PZEROTIER=true
+
+      - name: Verify exact unsigned release and write provenance
+        run: |
+          set -euo pipefail
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          apk="$RUNNER_TEMP/MeowZ-Full-b58c5b4-arm64-v8a-unsigned.apk"
+          "$bt/zipalign" -P 16 -f 4 mobile/build/outputs/apk/release/mobile-release-unsigned.apk "$apk"
+          "$bt/zipalign" -c -P 16 4 "$apk"
+          python3 tools/verify-android-edition.py full "$apk" --release --aapt "$bt/aapt"
+          python3 - "$apk" <<'PY'
+          import pathlib, struct, sys, zipfile
+          apk = pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(apk) as z:
+              native = [name for name in z.namelist() if name.startswith("lib/") and not name.endswith("/")]
+              assert native and all(name.split("/")[1] == "arm64-v8a" for name in native), native
+              for name in native:
+                  elf = z.read(name)
+                  assert elf[:6] == b"\\x7fELF\\x02\\x01" and struct.unpack_from("<H", elf, 18)[0] == 183, name
+              ffi = z.read("lib/arm64-v8a/libmeow_android_ffi.so")
+              assert b"+488124b" in ffi, "Core revision is not embedded in the packaged FFI binary"
+              assert not any(name.upper().startswith("META-INF/") and name.upper().endswith((".RSA", ".DSA", ".EC", ".SF")) for name in z.namelist())
+              with apk.open("rb") as raw:
+                  raw.seek(max(0, apk.stat().st_size - 65557))
+                  tail = raw.read()
+                  eocd = tail.rindex(b"PK\\x05\\x06")
+                  directory = struct.unpack_from("<I", tail, eocd + 16)[0]
+                  raw.seek(directory - 16)
+                  assert raw.read(16) != b"APK Sig Block 42", "APK already has a v2/v3 signature block"
+          print("Verified every native library is arm64-v8a, exact embedded core 488124b, no APK signatures.")
+          PY
+          "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -E "^package: name='io.github.bryanheby.meowz' versionCode='[0-9]+' versionName='[^']+'" "$RUNNER_TEMP/badging.txt"
+          ! "$bt/apksigner" verify "$apk"
+          {
+            printf 'app=%s\\ncore=%s\\nedition=Full\\nabi=arm64-v8a\\n' "$(git rev-parse HEAD)" "$(git -C vendor/meow-rs rev-parse HEAD)"
+            grep '^package:' "$RUNNER_TEMP/badging.txt"
+            wc -c "$apk"
+            sha256sum "$apk"
+          } | tee "$RUNNER_TEMP/provenance.txt"
+
+      - name: Stage unsigned validation artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: meowz-b58-full-arm64-unsigned-staging
+          path: |
+            ${{ runner.temp }}/MeowZ-Full-b58c5b4-arm64-v8a-unsigned.apk
+            ${{ runner.temp }}/provenance.txt
+          retention-days: 1
+          compression-level: 0
