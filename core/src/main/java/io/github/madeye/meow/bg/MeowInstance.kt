@@ -2,6 +2,7 @@ package io.github.madeye.meow.bg
 
 import android.content.Context
 import android.net.Network
+import android.net.NetworkCapabilities
 import io.github.madeye.meow.Core
 import io.github.madeye.meow.aidl.ControllerEndpoint
 import io.github.madeye.meow.aidl.SessionStats
@@ -181,18 +182,24 @@ class MeowInstance(profile: ClashProfile) {
             controllerEndpoint = ControllerEndpoint(port, capability)
         }
         val meter = NetworkTrafficMeter(startedAt = System.currentTimeMillis())
-        var outbound: Network? = null
-        val paths = PhysicalNetworkEpochs<Network> { revision, available ->
-            MeowCore.nativeAdvanceDirectDnsForRun(capability, revision, available)
-        }
+        var selectedCapabilities: NetworkCapabilities? = null
+        val paths = PhysicalNetworkEpochs<Network>(
+            onEgressChanged = { network ->
+                MeowCore.nativeResetOutboundForRun(capability, network.describe(selectedCapabilities))
+            },
+            publishRevision = { revision, available ->
+                MeowCore.nativeAdvanceDirectDnsForRun(capability, revision, available)
+            },
+        )
         physicalPaths = paths
         networks = DefaultNetwork(
             context,
             onSelected = paths::selecting,
             onLinks = { network, links -> paths.update(network, links.underlayLinks()) },
         ) { network, capabilities ->
+            selectedCapabilities = capabilities
             paths.select(network.takeIf {
-                capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true
+                capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true
             })
             // Every network change also re-reads the zone: one that moves
             // the device to another is, more often than not, a trip.
@@ -205,15 +212,6 @@ class MeowInstance(profile: ClashProfile) {
                 MeowCore.nativeGetUploadTraffic(),
                 MeowCore.nativeGetDownloadTraffic(),
             )
-            if (network == null) return@DefaultNetwork
-            // What the engine opened on the network before (connections,
-            // pooled and QUIC sessions, DNS upstreams) is cut off with it or
-            // left on a network no longer in use: it is torn down for the
-            // apps and the engine to redial, as FlClash does.
-            if (outbound != null && network != outbound) {
-                MeowCore.nativeResetOutboundForRun(capability, network.describe(capabilities))
-            }
-            outbound = network
         }.also { it.start() }
         this@MeowInstance.meter = meter
         Timber.d("MeowInstance: engine started")

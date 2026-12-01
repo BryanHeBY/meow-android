@@ -13,6 +13,7 @@ internal enum class UnderlayChange { Unchanged, Initial, Lost, DnsOnly, Egress }
 
 /** Splits name resolution changes from egress changes and owns the direct-DNS reply generation. */
 internal class PhysicalNetworkEpochs<N : Any>(
+    private val onEgressChanged: (N) -> Unit = {},
     private val publishRevision: (Long, Boolean) -> Boolean = { _, _ -> true },
 ) {
     data class Path<N>(val network: N, val egressEpoch: Long, val dnsEpoch: Long, private val owner: Any)
@@ -51,7 +52,7 @@ internal class PhysicalNetworkEpochs<N : Any>(
         if (network == null) return UnderlayChange.Lost
         val first = !selected
         selected = true
-        return if (first) UnderlayChange.Initial else UnderlayChange.Egress
+        return if (first) UnderlayChange.Initial else dispatchEgressChange(network)
     }
 
     @Synchronized
@@ -68,7 +69,14 @@ internal class PhysicalNetworkEpochs<N : Any>(
         val changedEgress = previous.egress != value.egress
         if (changedEgress) egressEpoch++
         publish(network)
-        return if (changedEgress) UnderlayChange.Egress else UnderlayChange.DnsOnly
+        return if (changedEgress) dispatchEgressChange(network) else UnderlayChange.DnsOnly
+    }
+
+    private fun dispatchEgressChange(network: N): UnderlayChange {
+        // JNI advances the active run first. If its ownership was rejected,
+        // neither DNS replies nor the outbound reset belong to this notice.
+        if (current != null) onEgressChanged(network)
+        return UnderlayChange.Egress
     }
 
     private fun publish(network: N?) {
