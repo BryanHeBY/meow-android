@@ -1,1 +1,1 @@
-Clash-compatible Android VPN and proxy client powered by meowz.
+Clash-compatible Android VPN and proxy client powered by MeowZ.

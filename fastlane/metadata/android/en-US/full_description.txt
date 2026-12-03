@@ -1,4 +1,4 @@
-meowz-android is an open-source Android VPN and proxy client powered by the meowz kernel. It is a fork of meow-android with a native Jetpack Compose interface.
+meowz-android is an open-source Android VPN and proxy client powered by MeowZ. It is a fork of meow-android with a native Jetpack Compose interface.
 
 • Import Clash-compatible profiles from subscription URLs, YAML files, and QR codes.
 • Route traffic by rules or in Global or Direct mode. Select nodes, run latency tests, and choose which apps use the VPN.

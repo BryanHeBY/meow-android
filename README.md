@@ -2,11 +2,11 @@
 
 ![meowz-android feature graphic](docs/feature.png)
 
-meowz-android is a Clash-compatible Android VPN and proxy client powered by the [meowz kernel](https://github.com/BryanHeBY/MeowZ). It is an Android fork of [meow-android](https://github.com/meow-rs/meow-android) with a native Jetpack Compose interface, profile overrides, and optional ZeroTier networking.
+meowz-android is a Clash-compatible Android VPN and proxy client powered by [MeowZ](https://github.com/BryanHeBY/MeowZ). It is a fork of [meow-android](https://github.com/meow-rs/meow-android) with a native Jetpack Compose interface, profile overrides, and optional ZeroTier networking.
 
 ## Download
 
-- [meowz-android releases](https://github.com/BryanHeBY/meowz-android/releases) provide two signed Full APKs. Choose `meowz-android-<tag>-full-arm64-v8a.apk` for ARM64 phones or `meowz-android-<tag>-full-universal.apk` for ARM64, ARMv7, x86 and x86_64. Each release includes checksums and build metadata.
+- [Download the latest release](https://github.com/BryanHeBY/meowz-android/releases/latest). Choose the smaller `meowz-android-<tag>-full-arm64-v8a.apk` for ARM64 devices or `meowz-android-<tag>-full-universal.apk` if you need ARMv7, x86, or x86_64, or are unsure which ABI your device uses. Both are signed Full APKs. The release includes `SHA256SUMS` and `build-info.json`.
 - The [APK workflow](https://github.com/BryanHeBY/meowz-android/actions/workflows/apk.yml) builds `meowz-android-<commit>-full-arm64-v8a-test.apk` with a temporary test certificate.
 
 ## What the app does
@@ -63,7 +63,7 @@ The E2E scripts require `adb`, an Android device or emulator, and local test ser
 ## Project links
 
 - [Source and issues](https://github.com/BryanHeBY/meowz-android)
-- [Privacy policy](docs/privacy-policy.html)
+- [Privacy policy](https://bryanheby.github.io/meowz-android/privacy-policy.html)
 - [Android store release tooling](fastlane/README.md)
 
 ## License
