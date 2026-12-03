@@ -17,6 +17,15 @@ plugins {
 
 setupCore()
 
+tasks.register<PrepareMeowzAndroidBundle>("prepareMeowzAndroidBundle") {
+    group = "build setup"
+    description = "Verify and unpack the pinned MeowZ Android Full release"
+    releaseTag.set("v1.2.0")
+    archiveSha256.set("0c66ae2f91bc9445c73b3cf13bbb52e6786cab0014588fa9e981777d080601f0")
+    localArchive.set(layout.file(providers.gradleProperty("MEOWZ_ANDROID_ZIP").map { rootProject.file(it) }))
+    bundleDirectory.set(layout.buildDirectory.dir("meowz/android-bundle"))
+}
+
 val allAbis = mapOf("arm" to "armeabi-v7a", "arm64" to "arm64-v8a", "x86" to "x86", "x86_64" to "x86_64")
 val targetAbi = findProperty("TARGET_ABI")?.toString()
 

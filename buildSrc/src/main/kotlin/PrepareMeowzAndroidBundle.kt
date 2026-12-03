@@ -1,0 +1,96 @@
+import java.io.File
+import java.io.OutputStream
+import java.nio.file.Files
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.HexFormat
+import java.util.zip.ZipFile
+import javax.inject.Inject
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileSystemOperations
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+import org.gradle.process.ExecOperations
+
+abstract class PrepareMeowzAndroidBundle : DefaultTask() {
+    @get:Input abstract val releaseTag: Property<String>
+    @get:Input abstract val archiveSha256: Property<String>
+
+    @get:InputFile
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val localArchive: RegularFileProperty
+
+    @get:OutputDirectory abstract val bundleDirectory: DirectoryProperty
+
+    @get:Inject protected abstract val fileSystem: FileSystemOperations
+    @get:Inject protected abstract val processes: ExecOperations
+
+    @TaskAction
+    fun prepare() {
+        val tag = releaseTag.get()
+        val asset = "meowz-android-ffi-$tag-full.zip"
+        val work = Files.createTempDirectory(temporaryDir.toPath(), "bundle-").toFile()
+        try {
+            val archive = localArchive.asFile.orNull ?: work.resolve(asset).also { download(tag, asset, it) }
+            val digest = MessageDigest.getInstance("SHA-256")
+            DigestInputStream(archive.inputStream(), digest).use { it.transferTo(OutputStream.nullOutputStream()) }
+            val actual = HexFormat.of().formatHex(digest.digest())
+            check(actual == archiveSha256.get()) {
+                "$asset failed SHA-256 verification. Expected ${archiveSha256.get()}, got $actual."
+            }
+
+            val extracted = work.resolve("extracted")
+            ZipFile(archive).use { zip ->
+                for (path in bundleFiles) {
+                    val entry = zip.getEntry(path)?.takeUnless { it.isDirectory }
+                        ?: throw GradleException("$asset is missing $path")
+                    val destination = extracted.resolve(path)
+                    destination.parentFile.mkdirs()
+                    zip.getInputStream(entry).use { input ->
+                        destination.outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
+            }
+            fileSystem.sync {
+                from(extracted)
+                into(bundleDirectory)
+            }
+        } finally {
+            work.deleteRecursively()
+        }
+    }
+
+    private fun download(tag: String, asset: String, destination: File) {
+        processes.exec {
+            commandLine(
+                "curl", "--fail", "--silent", "--show-error", "--location",
+                "--proto", "=https", "--connect-timeout", "15", "--max-time", "120",
+                "--output", destination.absolutePath,
+                "https://github.com/BryanHeBY/MeowZ/releases/download/$tag/$asset",
+            )
+        }
+    }
+
+    private companion object {
+        val bundleFiles = listOf(
+            "manifest.json",
+            "include/meowz_ffi.h",
+            "include/meowz_zerotier.h",
+            "licenses/MeowZ.txt",
+            "licenses/Android-adapter.txt",
+            "licenses/LICENSE-MPL.txt",
+            "licenses/LICENSE.http-client.txt",
+            "licenses/LICENSE.prometheus.txt",
+        ) + listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86").map { "jniLibs/$it/libmeowz_ffi.so" }
+    }
+}

@@ -34,6 +34,12 @@ meow-rs (Cargo dependency)
 Network
 ```
 
+### MeowZ release bundle
+
+During the native-library migration, the app continues to compile the kernel from its pinned submodule. The Android Full workflow also checks that its JNI toolchain can link against the published C ABI.
+
+Run `./gradlew :core:prepareMeowzAndroidBundle` to download the pinned [MeowZ v1.2.0 Full bundle](https://github.com/BryanHeBY/MeowZ/releases/tag/v1.2.0) with curl and verify it. The task extracts its headers, manifest, licenses, and four Android libraries into `core/build/meowz/android-bundle/`. For an offline run, pass `-PMEOWZ_ANDROID_ZIP=/path/to/meowz-android-ffi-v1.2.0-full.zip`. Both paths enforce the same SHA-256 pin. Android Full CI verifies this bundle before the app build.
+
 ## Features
 
 - **Proxy Protocols**: Shadowsocks, Trojan, AnyTLS, Direct

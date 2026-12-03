@@ -8,6 +8,7 @@ on:
       - 'vendor/meow-rs'
       - 'mobile/**'
       - 'tools/verify-android-edition.py'
+      - 'tools/verify-meowz-release-link.sh'
       - 'tools/gradle-ci.sh'
       - '.github/workflows/android-editions.yml'
   pull_request:
@@ -17,6 +18,7 @@ on:
       - 'vendor/meow-rs'
       - 'mobile/**'
       - 'tools/verify-android-edition.py'
+      - 'tools/verify-meowz-release-link.sh'
       - 'tools/gradle-ci.sh'
       - '.github/workflows/android-editions.yml'
   workflow_dispatch:
@@ -72,6 +74,12 @@ jobs:
           test -f "$llvm/lib/libclang.so"
           echo "LIBCLANG_PATH=$llvm/lib" >> "$GITHUB_ENV"
           echo "CLANG_PATH=$llvm/bin/clang" >> "$GITHUB_ENV"
+      - name: Verify pinned MeowZ Full bundle
+        if: matrix.edition == 'full'
+        run: |
+          bash tools/gradle-ci.sh :core:prepareMeowzAndroidBundle
+          bash tools/verify-meowz-release-link.sh core/build/meowz/android-bundle \
+            "$ANDROID_HOME/ndk/28.2.13676358"
       - name: Test and build
         env:
           ZEROTIER: ${{ matrix.zerotier }}
