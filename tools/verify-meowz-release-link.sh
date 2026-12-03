@@ -20,11 +20,13 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     const meowz_zerotier_api_v1_table *overlay = meowz_zerotier_api_v1();
     const uint64_t capabilities = MEOWZ_CAP_FD | MEOWZ_CAP_PACKETS |
         MEOWZ_CAP_CONFIG_DIAGNOSTICS | MEOWZ_CAP_DNS_UPDATE | MEOWZ_CAP_RAW_DNS |
-        MEOWZ_CAP_HISTORY | MEOWZ_CAP_NETWORK_EVENTS | MEOWZ_CAP_CONNECTION_OWNER;
+        MEOWZ_CAP_HISTORY | MEOWZ_CAP_NETWORK_EVENTS | MEOWZ_CAP_CONNECTION_OWNER |
+        MEOWZ_CAP_DASHBOARD_CONTROLLER | MEOWZ_CAP_DNS_VALIDATION;
     if (meowz_abi_version() >> 16 != 1 ||
         (meowz_capabilities() & capabilities) != capabilities ||
         !overlay || overlay->struct_size < sizeof(*overlay) ||
-        !overlay->network_changed_with_routes || !overlay->set_direct_handler) {
+        !overlay->network_changed_with_routes || !overlay->set_direct_handler ||
+        !overlay->validate_moon) {
         return JNI_ERR;
     }
     return meowz_native_version() ? JNI_VERSION_1_6 : JNI_ERR;

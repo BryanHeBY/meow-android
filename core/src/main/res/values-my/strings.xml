@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MeowZ</string>
+    <string name="app_name">meowz-android</string>
     <string name="notification_channel_vpn">VPN အခြေအနေ</string>
     <string name="notification_connecting">ချိတ်ဆက်နေသည်…</string>
     <string name="notification_stop">ရပ်ရန်</string>
@@ -10,6 +10,6 @@
     <string name="reboot_required">ပြန်လည်စတင်ရန် လိုအပ်သည်</string>
     <string name="notification_vpn_active">VPN ချိတ်ဆက်ပြီး</string>
     <string name="notification_compact_traffic">%1$s · စုစုပေါင်း %2$s</string>
-    <string name="notification_meow_totals">Meow စုစုပေါင်း ↑ %1$s  ↓ %2$s</string>
+    <string name="notification_proxy_totals">meowz စုစုပေါင်း ↑ %1$s  ↓ %2$s</string>
     <string name="notification_connected_duration">ချိတ်ဆက်ချိန် %1$s</string>
 </resources>

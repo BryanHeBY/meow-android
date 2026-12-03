@@ -31,7 +31,7 @@ fun prop(key: String): String? =
     localProps.getProperty(key) ?: System.getenv(key)
 
 android {
-    namespace = "io.github.madeye.meow"
+    namespace = "io.github.bryanheby.meowz.android"
 
     // Compose lives only in the app module; :core stays UI-free so it does not
     // pay the Compose compiler cost.
@@ -54,19 +54,19 @@ android {
             applicationIdSuffix = ".lite"
             versionNameSuffix = "-lite"
         }
-        manifestPlaceholders["meowLabel"] = if (withZeroTier) "@string/app_name" else "MeowZ Lite"
+        manifestPlaceholders["appLabel"] = if (withZeroTier) "@string/app_name" else "@string/app_name_lite"
         manifestPlaceholders["analyticsEnabled"] = "false"
-        if (project.findProperty("TARGET_ABI") == "arm64") {
-            ndk.abiFilters += "arm64-v8a"
-        }
+        targetAndroidAbi?.let { ndk.abiFilters += it }
     }
+
+    packaging.jniLibs.keepDebugSymbols += "**/libmeowz_ffi.so"
 
     // Only the locales the app translates. Without this, AndroidX drags in ~70
     // locales' worth of strings the app can never select. A values-xx directory
     // missing here is stripped from the APK; StringsParityTest catches that.
     androidResources {
         localeFilters += listOf("en", "zh-rCN", "ru", "fa", "vi", "ar", "tr", "my")
-        // Lists the same locales under Settings > Apps > Meow > Language on
+        // Lists the same locales under Settings > Apps > meowz-android > Language on
         // Android 13+, so the app language can differ from the system's.
         generateLocaleConfig = true
     }

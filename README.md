@@ -1,172 +1,71 @@
-# Meow
+# meowz-android
 
-![Feature Graphic](fastlane/metadata/android/en-US/images/featureGraphic.png)
+![meowz-android feature graphic](docs/feature.png)
 
-A Clash/meow Android client with a native Jetpack Compose UI, powered by [meow-rs](https://github.com/meow-rs/meow-rs) and lwip-based tun2socks.
-
-An iOS port is in public beta — see [madeye/meow-ios](https://github.com/madeye/meow-ios).
+meowz-android is a Clash-compatible Android VPN and proxy client powered by the [meowz kernel](https://github.com/BryanHeBY/MeowZ). It is an Android fork of [meow-android](https://github.com/meow-rs/meow-android) with a native Jetpack Compose interface, profile overrides, and optional ZeroTier networking.
 
 ## Download
 
-[<img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" height="80">](https://play.google.com/store/apps/details?id=io.github.madeye.meow)
-[<img src="https://img.shields.io/badge/Download_from-GitHub-333?style=for-the-badge&logo=github&logoColor=white" alt="Download from GitHub" height="80">](https://github.com/madeye/meow/releases/latest)
-[<img src="https://img.shields.io/badge/iOS-TestFlight_Beta-0070F5?style=for-the-badge&logo=apple&logoColor=white" alt="Join the iOS TestFlight public beta" height="80">](https://testflight.apple.com/join/nnDAn7ZH)
+- [meowz-android releases](https://github.com/BryanHeBY/meowz-android/releases) publish the signed Full APK as `meowz-android-<tag>-full-universal.apk`.
+- The [APK workflow](https://github.com/BryanHeBY/meowz-android/actions/workflows/apk.yml) builds arm64 Full APKs as `meowz-android-<commit>-full-arm64-v8a.apk`. Builds from `main` use the fork's release signer. PR and other branch artifacts use temporary test keys.
 
-Untested builds of the latest `main` (arm64-v8a) are attached as the `meow-arm64-v8a-apk` artifact of each [APK workflow run](https://github.com/meow-rs/meow-android/actions/workflows/apk.yml). Each one is signed with a throwaway key, so uninstall any other Meow build before installing it.
+## What the app does
+
+- Import Clash-compatible YAML from a file, subscription URL, or QR code. Edit a local profile or make a copy of a subscription.
+- Route traffic by rules and proxy groups. Select or test proxy nodes, switch rule, global, and direct modes, and choose which apps use or bypass the VPN.
+- Configure DNS upstreams, per-profile overrides, and DNS interception. Inspect live connections, DNS, logs, and per-app or per-host traffic.
+- Connect from the app, a Quick Settings tile, or after boot. Full also provides ZeroTier membership and forwarding controls.
+- Use the app in English, Simplified Chinese, Russian, Persian, Arabic, Vietnamese, Turkish, or Burmese.
 
 ## Architecture
 
 ```
-Compose UI (Kotlin)
-    |  ViewModels over StateFlow; OkHttp to the engine's loopback API
-    v
-Android Native (Kotlin)
-    |  VpnService + AIDL IPC
-    |  JNI (System.loadLibrary)
-    v
-Rust FFI (libmeow_android_ffi.so)
-    |  lwip netstack tun2socks
-    |  Per-socket VpnService.protect() via JNI
-    v
-meow-rs (Cargo dependency)
-    |  Tunnel, Config, Proxy, API
-    v
-Network
+:mobile  Jetpack Compose, settings, subscriptions and Android app entry points
+    ↓
+:core    Kotlin repositories, Room, Android VpnService and AIDL
+    ↓ JNI in the :vpn process
+libmeowz_android_ffi.so  Android callbacks and MeowZ C ABI adapter
+    ↓
+libmeowz_ffi.so  MeowZ engine, TUN forwarding, DNS, controllers and ZeroTier
 ```
 
-### MeowZ release bundle
+The app process receives service state and traffic callbacks through AIDL. It uses the authenticated loopback controller for live kernel operations. The VPN process creates the TUN interface and protects outbound sockets through `VpnService.protect(fd)`.
 
-During the native-library migration, the app continues to compile the kernel from its pinned submodule. The Android Full workflow also checks that its JNI toolchain can link against the published C ABI.
+The APK packages both libraries from the Android JNI build and the pinned [MeowZ v1.3.0 Full release](https://github.com/BryanHeBY/MeowZ/releases/tag/v1.3.0). Gradle verifies the ZIP SHA-256, generates Rust bindings from its C headers, and links the Android adapter against the selected ABI's published library. MeowZ owns the proxy and ZeroTier runtimes. The Android adapter implements VPN callbacks, system DNS, app identity and protected direct egress.
 
-Run `./gradlew :core:prepareMeowzAndroidBundle` to download the pinned [MeowZ v1.2.0 Full bundle](https://github.com/BryanHeBY/MeowZ/releases/tag/v1.2.0) with curl and verify it. The task extracts its headers, manifest, licenses, and four Android libraries into `core/build/meowz/android-bundle/`. For an offline run, pass `-PMEOWZ_ANDROID_ZIP=/path/to/meowz-android-ffi-v1.2.0-full.zip`. Both paths enforce the same SHA-256 pin. Android Full CI verifies this bundle before the app build.
+Run `./gradlew :core:prepareMeowzAndroidBundle` to extract the verified bundle to `core/build/meowz/android-bundle/`. For an offline build, pass `-PMEOWZ_ANDROID_ZIP=/path/to/meowz-android-ffi-v1.3.0-full.zip`. The same digest applies to download and offline builds.
 
-## Features
+## Build
 
-- **Proxy Protocols**: Shadowsocks, Trojan, AnyTLS, Direct
-  - Shadowsocks plugins: built-in `simple-obfs` (HTTP/TLS) and `v2ray-plugin`
-    (WebSocket, optional TLS) — no external SIP003 binary required
-- **Transports**: TLS (with ECH), WebSocket, gRPC, HTTP/2, HTTPUpgrade
-- **Rule Engine**: Domain, IP, port, geo-based routing, rule-providers, proxy groups
-- **tun2socks**: Userspace lwIP netstack (patched `lwip` crate)
-- **DNS**: Engine-owned fake-IP resolver; every in-TUN DNS query is answered
-  in-process and upstream lookups bypass the tunnel via protected sockets.
-  Built-in DNS is enabled by default, using `119.29.29.29` and `223.5.5.5`
-  over TCP. To use the profile's DNS settings (including supported DoT/DoH
-  upstreams), turn off Settings > Network > Built-in DNS; a running VPN
-  switches over without reconnecting, keeping its fake IPs.
-  An explicitly saved choice is preserved, and every query type (A/AAAA,
-  HTTPS, TXT, MX, PTR, …) uses the chosen upstreams. Profile mode falls
-  back to the built-in pool on configuration-load failure, not on later
-  query timeouts.
-- **Socket Protection**: Per-socket `VpnService.protect(fd)` via JNI callback
-- **REST API**: Embedded external controller (`127.0.0.1:9090`) drives the
-  live connections, logs, rules, DNS cache, and traffic views. It requires a
-  secret, random per VPN start unless the profile sets `secret:`, so other
-  apps on the device cannot read it; set `secret:` to use an on-device
-  dashboard
-- **Compose UI**: Shadowrocket-style tab view, styled to match the iOS app
-  - Home: VPN toggle, connection status, route mode (Rule / Global / Direct,
-    remembered across reconnects) and the live Rules view; the top-right
-    button opens Subscriptions: switch profiles, add/edit/remove, share/scan
-    them as QR codes, YAML editor, import/export config, and update a
-    profile's rule sets (`rule-providers:`) on demand while connected.
-    Subscription configs are read-only, as on Surge (every update replaces
-    them): create a copy to edit one
-  - Proxy Groups: proxy group & node selection, per-group latency tests
-  - Utility: live Connections and DNS-cache views powered by the REST API,
-    Traffic (data usage today and this month, then traffic by host, app,
-    proxy and network for today, this month or last month, kept on the
-    device), Statistics (as on Surge: session start and uptime, traffic by
-    Wi-Fi / Ethernet and cellular, and by proxy) and Logs, grouped as on the
-    iOS app
-  - Settings: Version, network config, per-app VPN proxy/bypass, start on
-    boot (connects the VPN with the selected profile once the phone has
-    booted), connectivity diagnostics, about
-- **i18n**: English, Chinese (zh_CN), Russian, Persian, Arabic, Vietnamese,
-  Turkish, Burmese (Persian and Arabic right-to-left); on Android 13+ the
-  language can be set per app in system settings
-- **E2E Tests**: Automated with ssserver + Android emulator (SS and HTTP-proxy harnesses)
+Install JDK 17, Android SDK Platform 36, Build Tools 36, NDK `27.0.12077973`, and the Rust targets for your Android ABIs. Install NDK `28.2.13676358` for its libclang or set `LIBCLANG_PATH` to a compatible libclang directory for the JNI bindings.
 
-## Building
-
-### Prerequisites
-
-- Android SDK (API 36) with NDK 27.0.12077973 (AGP 8.13's default `ndkVersion`)
-- Rust toolchain with Android targets:
-  ```
-  rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
-  ```
-- JDK 17–25
-
-### Build
-
-```bash
-# Build debug APK (arm64 only, release Rust)
-export JAVA_HOME=/path/to/jdk
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
 ./gradlew :mobile:assembleDebug -PTARGET_ABI=arm64 -PCARGO_PROFILE=release
 ```
 
-The APK is at `mobile/build/outputs/apk/debug/mobile-debug.apk`.
+Gradle writes the intermediate APK to `mobile/build/outputs/apk/debug/mobile-debug.apk`. Use `./tools/build-editions.sh debug` or `./tools/build-editions.sh release` to stage branded arm64 APKs in `build/editions/<build-type>/`.
 
-### E2E Test
+The current release build produces the Full edition with ZeroTier and application ID `io.github.bryanheby.meowz`. Omit `-PTARGET_ABI` for a universal APK.
 
-```bash
-# Requires: ssserver, Android emulator, adb
+Android releases and kernel releases use separate version numbers. The shared Kotlin namespace is `io.github.bryanheby.meowz.android`. Existing application IDs let same-signer releases update installed builds and keep their profiles. Compatibility entry points retain the Android component names for existing Quick Settings tiles and start-on-boot preferences, and the WorkManager class name used by scheduled subscription updates.
+
+### Test
+
+```sh
+./gradlew :core:testDebugUnitTest :mobile:testDebugUnitTest -PTARGET_ABI=x86_64
 ./test-e2e.sh
+./test-e2e-http.sh
 ```
 
-## Project Structure
+The E2E scripts require `adb`, an Android device or emulator, and local test servers. The Shadowsocks harness uses `ssserver`. The HTTP harness uses Python.
 
-```
-core/                           Android library module
-  src/main/java/                Kotlin: VPN service, AIDL, Room DB
-  src/main/rust/
-    meow-android-ffi/         Rust FFI crate (JNI + tun2socks)
-  src/main/java/.../api/        Engine controller client (REST + websocket)
-  src/main/java/.../repo/       Profiles, per-app proxy, traffic history
-mobile/                         Android app module (Compose UI host)
-  src/main/java/.../ui/theme/   Brand tokens shared with the iOS app
-  src/main/java/.../ui/screens/ Home, Subscribe, Utility, Settings,
-                                Traffic, Statistics, Connections, Logs, DNS, Rules,
-                                Per-app proxy, YAML editor
-  src/main/res/values{,-zh-rCN,-ru,-fa,-ar,-vi,-tr,-my}
-                                Localization (en, zh_CN, ru, fa)
-test-e2e.sh                     End-to-end test script (Shadowsocks)
-test-e2e-http.sh                End-to-end test script (HTTP proxy)
-```
+## Project links
+
+- [Source and issues](https://github.com/BryanHeBY/meowz-android)
+- [Privacy policy](docs/privacy-policy.html)
+- [Android store release tooling](fastlane/README.md)
 
 ## License
 
-[MIT](LICENSE) - Max Lv <max.c.lv@gmail.com>
-
-### Pinned MeowZ kernel
-
-Initialize the fork submodule after cloning (or after updating the app):
-
-```sh
-git submodule update --init --recursive
-```
-
-The Android FFI builds the Rust dependencies from `vendor/meow-rs`; the
-Git link pins the exact kernel revision. Treat the submodule and Cargo
-lockfile as one update. For the Android build, continue to use the app's
-documented Gradle/NDK setup.
-
-### MeowZ editions
-
-ZeroTier is on by default. Use `-PZEROTIER=false` for MeowZ Lite; that
-variant does not build or link ZeroTier, compile the overlay storage and UI,
-or expose the overlay controls. Both use the same Meow engine and their own
-app data. Lite uses application ID `io.github.bryanheby.meowz.lite` and can be
-installed next to MeowZ; Android still allows only one active VPN. Both editions
-handle the existing subscription import links (Android shows a chooser if needed).
-
-```bash
-./gradlew :mobile:assembleDebug -PTARGET_ABI=arm64 -PZEROTIER=false
-./tools/build-editions.sh debug   # both APKs under build/editions/debug/
-./tools/build-editions.sh release # both ARM64 release APKs
-```
-
-A debug build is debug-signed. Release builds are unsigned unless the existing
-release keystore is configured. The GitHub Actions **Android editions** workflow
-checks each edition independently and uploads its debug APK.
+[MIT](LICENSE). See the original [meow-android repository](https://github.com/meow-rs/meow-android) for upstream history.

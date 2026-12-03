@@ -22,7 +22,7 @@
              cannot model AppOpsManager.OP_ACTIVATE_VPN, the app-op VPN
              consent grants — hence tools:ignore on the service below. -->
         <service
-            android:name="io.github.madeye.meow.bg.VpnService"
+            android:name="io.github.bryanheby.meowz.android.bg.VpnService"
             android:exported="false"
             android:foregroundServiceType="systemExempted"
             android:process=":vpn"

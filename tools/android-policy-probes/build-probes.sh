@@ -15,15 +15,15 @@ javac --release 11 -classpath "$android" -d "$tmp/jvm" "$base/ProbeActivity.java
 mapfile -d '' files < <(find "$tmp/jvm" -name '*.class' -print0)
 "$bt/d8" --min-api 29 --lib "$android" --output "$tmp/dex" "${files[@]}"
 keytool -genkeypair -noprompt -keystore "$tmp/disposable.p12" -storepass android -keypass android \
-    -alias probe -dname 'CN=Disposable MeowZ Probe' -keyalg RSA -validity 30 > /dev/null
+    -alias probe -dname 'CN=Disposable meowz-android Probe' -keyalg RSA -validity 30 > /dev/null
 for id in a b; do
-    package="io.github.meowz.policymatrix.$id"
+    package="io.github.bryanheby.meowz.android.policymatrix.$id"
     cat >"$tmp/AndroidManifest.xml" <<XML
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$package">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.INTERNET"/>
-    <application android:label="MeowZ policy probe $id" android:debuggable="true" android:allowBackup="false">
-        <activity android:name="io.github.meowz.policymatrix.ProbeActivity" android:exported="true">
+    <application android:label="meowz-android policy probe $id" android:debuggable="true" android:allowBackup="false">
+        <activity android:name="io.github.bryanheby.meowz.android.policymatrix.ProbeActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

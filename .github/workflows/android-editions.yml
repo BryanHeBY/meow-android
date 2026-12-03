@@ -1,11 +1,10 @@
-name: Android editions
+name: Android Full bundle
 
 on:
   push:
     paths:
       - 'buildSrc/**'
       - 'core/**'
-      - 'vendor/meow-rs'
       - 'mobile/**'
       - 'tools/verify-android-edition.py'
       - 'tools/verify-meowz-release-link.sh'
@@ -15,7 +14,6 @@ on:
     paths:
       - 'buildSrc/**'
       - 'core/**'
-      - 'vendor/meow-rs'
       - 'mobile/**'
       - 'tools/verify-android-edition.py'
       - 'tools/verify-meowz-release-link.sh'
@@ -31,18 +29,8 @@ jobs:
     # The pinned lwip's bindgen 0.69 needs an older libclang.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - edition: full
-            zerotier: 'true'
-          - edition: lite
-            zerotier: 'false'
     steps:
       - uses: actions/checkout@v6
-        with:
-          submodules: recursive
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -59,15 +47,15 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-          key: meowz-cargo-downloads-v1-${{ runner.os }}-aarch64-linux-android-${{ matrix.edition }}-${{ hashFiles('core/src/main/rust/meow-android-ffi/Cargo.lock', 'vendor/meow-rs/Cargo.lock') }}
+          key: meowz-android-cargo-downloads-v1-${{ runner.os }}-aarch64-linux-android-full-${{ hashFiles('core/src/main/rust/meowz-android-ffi/Cargo.lock') }}
 
       - uses: gradle/actions/setup-gradle@v6
         with:
-          cache-read-only: ${{ github.event.repository.default_branch != github.ref_name && (github.event_name != 'push' || github.ref != 'refs/heads/feat/zerotier-overlay-policy') }}
+          cache-read-only: ${{ github.event.repository.default_branch != github.ref_name }}
       - name: Install Android SDK components
         run: |
           echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "ndk;27.0.12077973" "cmake;3.22.1"
+            "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "ndk;27.0.12077973"
           # Use the NDK's LLVM 19 for the older lwip bindgen, independently
           # of the hosted runner image's system LLVM.
           llvm="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64"
@@ -75,32 +63,30 @@ jobs:
           echo "LIBCLANG_PATH=$llvm/lib" >> "$GITHUB_ENV"
           echo "CLANG_PATH=$llvm/bin/clang" >> "$GITHUB_ENV"
       - name: Verify pinned MeowZ Full bundle
-        if: matrix.edition == 'full'
         run: |
           bash tools/gradle-ci.sh :core:prepareMeowzAndroidBundle
           bash tools/verify-meowz-release-link.sh core/build/meowz/android-bundle \
             "$ANDROID_HOME/ndk/28.2.13676358"
       - name: Test and build
-        env:
-          ZEROTIER: ${{ matrix.zerotier }}
         run: |
-          bash tools/gradle-ci.sh -PTARGET_ABI=arm64 -PCARGO_PROFILE=debug "-PZEROTIER=$ZEROTIER" \
+          bash tools/gradle-ci.sh -PTARGET_ABI=arm64 -PCARGO_PROFILE=debug \
             :core:testDebugUnitTest :mobile:testDebugUnitTest :mobile:assembleDebug
-      - name: Verify APK feature isolation
-        env:
-          EDITION: ${{ matrix.edition }}
+      - name: Verify packaged MeowZ release
         run: |
-          python3 tools/verify-android-edition.py "$EDITION" \
+          python3 tools/verify-android-edition.py full \
             mobile/build/outputs/apk/debug/mobile-debug.apk \
             --aapt "$ANDROID_HOME/build-tools/36.0.0/aapt"
+          mkdir -p build/ci-artifacts
+          cp mobile/build/outputs/apk/debug/mobile-debug.apk \
+            "build/ci-artifacts/meowz-android-full-arm64-v8a-debug.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: meowz-${{ matrix.edition }}-arm64-v8a-debug
-          path: mobile/build/outputs/apk/debug/mobile-debug.apk
+          name: meowz-android-full-arm64-v8a-debug
+          path: build/ci-artifacts/meowz-android-full-arm64-v8a-debug.apk
           compression-level: 0
 
       - name: Save Cargo dependency downloads
-        if: ${{ success() && steps.cargo-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && (github.event.repository.default_branch == github.ref_name || github.ref == 'refs/heads/feat/zerotier-overlay-policy') }}
+        if: ${{ success() && steps.cargo-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && (github.event.repository.default_branch == github.ref_name) }}
         uses: actions/cache/save@v4
         with:
           path: |

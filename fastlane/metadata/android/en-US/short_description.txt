@@ -1,1 +1,1 @@
-A cute little cat that helps you leap over firewalls
+Clash-compatible Android VPN and proxy client powered by meowz.

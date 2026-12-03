@@ -1,12 +1,24 @@
+require "fileutils"
+
 default_platform(:android)
 
 platform :android do
+  private_lane :prepare_play_bundle do
+    root = File.expand_path("..", __dir__)
+    source = File.join(root, "mobile/build/outputs/bundle/playRelease/mobile-playRelease.aab")
+    bundle = File.join(root, "build/releases/meowz-android-full-play.aab")
+    UI.user_error!("Build :mobile:bundlePlayRelease before uploading") unless File.file?(source)
+    FileUtils.mkdir_p(File.dirname(bundle))
+    FileUtils.cp(source, bundle)
+    bundle
+  end
+
   desc "Deploy to Google Play internal testing track"
   lane :internal do
     upload_to_play_store(
       track: "internal",
       release_status: "draft",
-      aab: "mobile/build/outputs/bundle/playRelease/mobile-playRelease.aab",
+      aab: prepare_play_bundle,
       skip_upload_metadata: false,
       skip_upload_images: false,
       skip_upload_screenshots: false
@@ -18,7 +30,7 @@ platform :android do
     upload_to_play_store(
       track: "alpha",
       release_status: "draft",
-      aab: "mobile/build/outputs/bundle/playRelease/mobile-playRelease.aab",
+      aab: prepare_play_bundle,
       skip_upload_metadata: false,
       skip_upload_images: false,
       skip_upload_screenshots: false
@@ -30,7 +42,7 @@ platform :android do
     upload_to_play_store(
       track: "beta",
       release_status: "draft",
-      aab: "mobile/build/outputs/bundle/playRelease/mobile-playRelease.aab",
+      aab: prepare_play_bundle,
       skip_upload_metadata: false,
       skip_upload_images: false,
       skip_upload_screenshots: false,
@@ -61,7 +73,7 @@ platform :android do
       track: "production",
       release_status: "completed",
       rollout: "1",
-      aab: "mobile/build/outputs/bundle/playRelease/mobile-playRelease.aab",
+      aab: prepare_play_bundle,
       skip_upload_metadata: true,
       skip_upload_images: true,
       skip_upload_screenshots: true,
@@ -74,7 +86,7 @@ platform :android do
     upload_to_play_store(
       track: "beta",
       release_status: "draft",
-      version_code: 1000007,
+      skip_upload_changelogs: true,
       skip_upload_aab: true,
       skip_upload_apk: true,
       skip_upload_images: false,

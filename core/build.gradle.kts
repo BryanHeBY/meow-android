@@ -3,7 +3,10 @@ import java.io.File
 import java.net.URI
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.file.FileSystemOperations
+import javax.inject.Inject
 import org.gradle.api.tasks.TaskAction
 
 plugins {
@@ -17,27 +20,26 @@ plugins {
 
 setupCore()
 
-tasks.register<PrepareMeowzAndroidBundle>("prepareMeowzAndroidBundle") {
+val prepareMeowz = tasks.register<PrepareMeowzAndroidBundle>("prepareMeowzAndroidBundle") {
     group = "build setup"
     description = "Verify and unpack the pinned MeowZ Android Full release"
-    releaseTag.set("v1.2.0")
-    archiveSha256.set("0c66ae2f91bc9445c73b3cf13bbb52e6786cab0014588fa9e981777d080601f0")
+    releaseTag.set("v1.3.0")
+    archiveSha256.set("7c899e8d260eb2c7bde7deea611a5e0baec4edac317511e8ef94df107a0e1fb0")
     localArchive.set(layout.file(providers.gradleProperty("MEOWZ_ANDROID_ZIP").map { rootProject.file(it) }))
     bundleDirectory.set(layout.buildDirectory.dir("meowz/android-bundle"))
 }
 
-val allAbis = mapOf("arm" to "armeabi-v7a", "arm64" to "arm64-v8a", "x86" to "x86", "x86_64" to "x86_64")
 val targetAbi = findProperty("TARGET_ABI")?.toString()
 
 // GeoX databases bundled as APK assets. Seeded into the engine home dir
-// by MeowInstance.copyGeoxAssets() on each start so the engine never
-// needs to reach the network for these — meow-rs's pre-VPN auto-fetch is
+// by MeowzAndroidInstance.copyGeoxAssets() on each start so the engine never
+// needs to reach the network for these — MeowZ's pre-VPN auto-fetch is
 // flaky on censored / metered links (github.com:443 can take 15s+ to
 // TCP-connect from CN cellular, with no timeout in the library path).
 //
-// Only the two meow-rs actually consumes are bundled: country.mmdb (the
+// Only the two MeowZ consumes are bundled: country.mmdb (the
 // GEOIP DB, required when any GEOIP rule fires) and GeoLite2-ASN.mmdb
-// (GEOIP-ASN rules). meow-rs requires geosite in `.mrs` format which
+// (GEOIP-ASN rules). MeowZ requires geosite in `.mrs` format which
 // MetaCubeX does not publish as a release asset, so geosite is omitted —
 // any user config with GEOSITE rules will need to ship its own .mrs file.
 //
@@ -79,19 +81,45 @@ abstract class DownloadGeoxAssets : DefaultTask() {
 
 val downloadGeoxAssets = tasks.register<DownloadGeoxAssets>("downloadGeoxAssets")
 
+abstract class StageMeowzNotices : DefaultTask() {
+    @get:InputDirectory
+    abstract val licenses: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Inject
+    protected abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun stage() {
+        files.sync {
+            from(licenses) { into("licenses/meowz") }
+            into(outputDir)
+        }
+    }
+}
+
+val stageMeowzNotices = tasks.register<StageMeowzNotices>("stageMeowzNotices") {
+    licenses.set(prepareMeowz.flatMap { it.bundleDirectory.dir("licenses") })
+    outputDir.set(layout.buildDirectory.dir("generated/meowz-notices"))
+}
+
 val withZeroTier = zerotierEnabled
 
 android {
-    namespace = "io.github.madeye.meow.core"
+    namespace = "io.github.bryanheby.meowz.android.core"
 
     sourceSets.named("main") {
         java.srcDir(if (withZeroTier) "src/withZeroTier/java" else "src/withoutZeroTier/java")
+        jniLibs.srcDir(prepareMeowz.flatMap { it.bundleDirectory.dir("jniLibs") })
     }
     if (withZeroTier) {
         sourceSets.named("test") { java.srcDir("src/testWithZeroTier/java") }
     }
 
     defaultConfig {
+        targetAndroidAbi?.let { ndk.abiFilters += it }
         buildConfigField("boolean", "ZEROTIER", withZeroTier.toString())
         consumerProguardFiles("proguard-rules.pro")
 
@@ -116,16 +144,17 @@ extensions.getByType(LibraryAndroidComponentsExtension::class.java).onVariants {
         downloadGeoxAssets,
         DownloadGeoxAssets::outputDir,
     )
+    variant.sources.assets?.addGeneratedSourceDirectory(stageMeowzNotices, StageMeowzNotices::outputDir)
 }
 
 cargo {
-    module = "src/main/rust/meow-android-ffi"
-    libname = "meow_android_ffi"
+    module = "src/main/rust/meowz-android-ffi"
+    libname = "meowz_android_ffi"
     extraCargoBuildArguments = if (withZeroTier) listOf("--locked", "--features", "zerotier")
         else listOf("--locked", "--no-default-features")
     targets = if (targetAbi != null) listOf(targetAbi) else listOf("arm", "arm64", "x86", "x86_64")
     profile = findProperty("CARGO_PROFILE")?.toString() ?: currentFlavor
-    exec = { spec, toolchain ->
+    exec = { spec, _ ->
         run {
             try {
                 Runtime.getRuntime().exec(arrayOf("python3", "-V"))
@@ -139,101 +168,35 @@ cargo {
                 }
             }
             spec.environment("RUST_ANDROID_GRADLE_CC_LINK_ARG", "-Wl,-z,max-page-size=16384")
-            // boring-sys (meow-transport `boring-tls`) drives its own cmake
-            // build of BoringSSL. Left to its own devices it passes
-            // -DCMAKE_C_COMPILER=$CC alongside the NDK toolchain file; the
-            // modern NDK toolchain overrides the compiler in the cache, so the
-            // second configure pass (crypto after ssl) sees a "changed"
-            // compiler, wipes the cache mid-run and falls back to Apple host
-            // flags (-arch/-isysroot) that android-clang rejects. Providing
-            // CMAKE_TOOLCHAIN_FILE_<target> makes both boring-sys and the
-            // `cmake` crate defer entirely to the toolchain file — but then
-            // nothing sets ANDROID_ABI, so point at generated per-target
-            // wrappers that set the ABI and include the real NDK toolchain.
-            spec.environment("ANDROID_NDK_HOME", android.ndkDirectory.absolutePath)
-            val ndkToolchainFile = android.ndkDirectory.resolve("build/cmake/android.toolchain.cmake")
-            val cmakeMinSdk = android.defaultConfig.minSdk ?: 21
-            mapOf(
-                "armv7-linux-androideabi" to "armeabi-v7a",
-                "aarch64-linux-android" to "arm64-v8a",
-                "i686-linux-android" to "x86",
-                "x86_64-linux-android" to "x86_64",
-            ).forEach { (triple, cmakeAbi) ->
-                val wrapper = layout.buildDirectory.file("cmakeToolchains/$triple.cmake").get().asFile
-                wrapper.parentFile.mkdirs()
-                // invariantSeparatorsPath: CMake parses "\U" etc. as
-                // escapes — a backslashed Windows absolutePath is a
-                // syntax error on a fresh configure.
-                wrapper.writeText(
-                    """
-                    set(ANDROID_ABI $cmakeAbi)
-                    set(ANDROID_PLATFORM android-$cmakeMinSdk)
-                    include("${ndkToolchainFile.invariantSeparatorsPath}")
-                    """.trimIndent() + "\n"
-                )
-                spec.environment("CMAKE_TOOLCHAIN_FILE_$triple", wrapper.absolutePath)
+            val ndk = android.ndkDirectory
+            spec.environment("ANDROID_NDK_HOME", ndk.absolutePath)
+            val llvm = android.sdkDirectory.resolve("ndk/28.2.13676358/toolchains/llvm/prebuilt")
+                .listFiles()?.firstOrNull { dir ->
+                    dir.resolve("lib").listFiles()?.any { it.name.startsWith("libclang.") } == true
+                    || dir.resolve("bin/libclang.dll").isFile
+                }
+            if (System.getenv("LIBCLANG_PATH").isNullOrBlank() && llvm != null) {
+                val libraryDir = if (llvm.resolve("bin/libclang.dll").isFile) "bin" else "lib"
+                spec.environment("LIBCLANG_PATH", llvm.resolve(libraryDir).absolutePath)
             }
-            // boring-sys defaults to `cargo:rustc-link-lib=c++` on Android,
-            // which the NDK resolves to libc++_shared.so — a library the APK
-            // doesn't package, so MeowCore's System.loadLibrary dlopen-fails
-            // at runtime. Link the static libc++ instead (BoringSSL builds
-            // with -fno-exceptions/-fno-rtti, so libc++_static suffices).
-            // (Plain lib name, not `static=`: rustc verifies `static=` archives
-            // against the declaring crate's own -L paths and fails; a plain
-            // -lc++_static is resolved by the NDK clang driver, which only
-            // ships the static archive under that name.)
-            spec.environment("BORING_BSSL_RUST_CPPLIB", "c++_static")
-            // Homebrew CMake 4.x mis-configures the NDK toolchain (Apple host
-            // -arch/-isysroot flags leak into the android-clang try-compile).
-            // Prefer the SDK-bundled CMake 3.x; the `cmake` crate honors $CMAKE.
-            android.sdkDirectory.resolve("cmake").listFiles()
-                // bin/cmake on POSIX, bin/cmake.exe on Windows — the
-                // plain name never exists there, so check both.
-                ?.filter { dir ->
-                    dir.name.startsWith("3.") &&
-                        listOf("bin/cmake", "bin/cmake.exe").any { dir.resolve(it).exists() }
-                }
-                ?.maxByOrNull { it.name }
-                ?.let { cmakeDir ->
-                    listOf("bin/cmake", "bin/cmake.exe")
-                        .map { cmakeDir.resolve(it) }
-                        .first { it.exists() }
-                        .let { spec.environment("CMAKE", it.absolutePath) }
-                    // Fresh configures on Windows: the `cmake` crate passes no
-                    // -G, so cmake defaults to the Visual Studio generator and
-                    // dies in VCTargetsPath detection before the NDK toolchain
-                    // file can apply. The SDK cmake bundle ships ninja.exe —
-                    // pin the generator and put its bin dir on PATH.
-                    val ninja = cmakeDir.resolve("bin/ninja.exe")
-                    if (System.getProperty("os.name").startsWith("Windows") && ninja.exists()) {
-                        spec.environment("CMAKE_GENERATOR", "Ninja")
-                        spec.environment(
-                            "PATH",
-                            "${cmakeDir.resolve("bin").absolutePath}${File.pathSeparator}${System.getenv("PATH")}",
-                        )
-                    }
-                }
+            spec.environment("MEOWZ_FFI_BUNDLE", prepareMeowz.get().bundleDirectory.get().asFile.absolutePath)
         }
     }
 }
 
-// The Rust Gradle plugin only watches the FFI module by default. Declare the
-// vendored workspace too so switching the gitlink cannot leave a stale .so.
-val pinnedKernel = rootProject.layout.projectDirectory.dir("vendor/meow-rs")
 tasks.matching { it.name.startsWith("cargoBuild") }.configureEach {
-    // Switching the property must relink and repackage rather than reusing
-    // the other edition's JNI binary from the Gradle task output.
+    dependsOn(prepareMeowz)
+    inputs.dir(prepareMeowz.flatMap { it.bundleDirectory })
     inputs.property("withZeroTier", withZeroTier)
-    if (withZeroTier) inputs.dir(layout.projectDirectory.dir("src/main/cpp/zerotier"))
-    inputs.files(fileTree(pinnedKernel.asFile) {
-        include("Cargo.toml", "Cargo.lock", "crates/**")
-    }).withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    doFirst {
+        check(withZeroTier) { "MeowZ v1.3.0 provides an Android Full release ZIP only." }
+    }
 }
 
 tasks.whenTaskAdded {
     when (name) {
         "mergeDebugJniLibFolders", "mergeReleaseJniLibFolders" -> {
-            dependsOn("cargoBuild")
+            dependsOn("cargoBuild", prepareMeowz)
             inputs.dir(layout.buildDirectory.dir("rustJniLibs/android"))
         }
     }

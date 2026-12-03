@@ -1,8 +1,8 @@
 # Navigation Compose resolves type-safe routes reflectively through
 # kotlinx.serialization. R8 has no reference to the generated serializers, so
 # without this every navigate() throws — and only in minified builds.
--keep,includedescriptorclasses class io.github.madeye.meow.ui.nav.** { *; }
--keepclassmembers class io.github.madeye.meow.ui.nav.** {
+-keep,includedescriptorclasses class io.github.bryanheby.meowz.android.ui.nav.** { *; }
+-keepclassmembers class io.github.bryanheby.meowz.android.ui.nav.** {
     *** Companion;
     kotlinx.serialization.KSerializer serializer(...);
 }

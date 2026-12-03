@@ -1,72 +1,14 @@
-fastlane documentation
-----
+# meowz-android Google Play tooling
 
-# Installation
+The Play lane uses the Full application's existing ID, `io.github.bryanheby.meowz`. It requires a Play Console listing, an upload key for that application, and a service account key at `fastlane/play-store-key.json`.
 
-Make sure you have the latest version of the Xcode command line tools installed:
-
-```sh
-xcode-select --install
-```
-
-For _fastlane_ installation instructions, see [Installing _fastlane_](https://docs.fastlane.tools/#installing-fastlane)
-
-# Available Actions
-
-## Android
-
-### android internal
+Build the signed application bundle locally before using an uploaded-bundle lane.
 
 ```sh
-[bundle exec] fastlane android internal
+./gradlew :mobile:bundlePlayRelease -PCARGO_PROFILE=release -PZEROTIER=true
+bundle exec fastlane android internal
 ```
 
-Deploy to Google Play internal testing track
+Fastlane stages the Gradle bundle as `build/releases/meowz-android-full-play.aab` before uploading. Available tracks are `internal`, `alpha`, and `beta`. The `production` lane promotes an existing version code from internal testing, while `production_rollout` uploads the staged bundle directly. The `metadata` lane uploads listing metadata without an application bundle.
 
-### android alpha
-
-```sh
-[bundle exec] fastlane android alpha
-```
-
-Deploy to Google Play closed testing (alpha) track
-
-### android beta
-
-```sh
-[bundle exec] fastlane android beta
-```
-
-Deploy to Google Play open testing track
-
-### android production
-
-```sh
-[bundle exec] fastlane android production
-```
-
-Promote internal to production
-
-### android production_rollout
-
-```sh
-[bundle exec] fastlane android production_rollout
-```
-
-Upload AAB directly to production (full rollout)
-
-### android metadata
-
-```sh
-[bundle exec] fastlane android metadata
-```
-
-Update store listing metadata only
-
-----
-
-This README.md is auto-generated and will be re-generated every time [_fastlane_](https://fastlane.tools) is run.
-
-More information about _fastlane_ can be found on [fastlane.tools](https://fastlane.tools).
-
-The documentation of _fastlane_ can be found on [docs.fastlane.tools](https://docs.fastlane.tools).
+GitHub APK releases are handled by [the release workflow](../.github/workflows/release.yml).

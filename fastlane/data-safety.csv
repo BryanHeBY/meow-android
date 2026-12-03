@@ -4,7 +4,7 @@ PSL_DATA_COLLECTION_ENCRYPTED_IN_TRANSIT,,FALSE,MAYBE_REQUIRED,Is all of the use
 PSL_SUPPORTED_ACCOUNT_CREATION_METHODS,PSL_ACM_NONE,TRUE,MULTIPLE_CHOICE,The app does not support account creation.
 PSL_HAS_OUTSIDE_APP_ACCOUNTS,,FALSE,OPTIONAL,The app does not support account login.
 PSL_SUPPORT_DATA_DELETION_BY_USER,DATA_DELETION_YES,TRUE,SINGLE_CHOICE,Users can request data deletion through the privacy contact.
-PSL_DATA_DELETION_URL,,https://meow-rs.github.io/meow-android/privacy-policy.html,MAYBE_REQUIRED,Privacy contact and data deletion instructions.
+PSL_DATA_DELETION_URL,,https://bryanheby.github.io/meowz-android/privacy-policy.html,MAYBE_REQUIRED,Privacy contact and data deletion instructions.
 PSL_DATA_TYPES_PERSONAL,PSL_NAME,,MULTIPLE_CHOICE,"Personal info
 Name"
 PSL_DATA_TYPES_PERSONAL,PSL_EMAIL,,MULTIPLE_CHOICE,"Personal info

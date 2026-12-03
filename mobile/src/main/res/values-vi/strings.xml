@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MeowZ</string>
+    <string name="app_name">meowz-android</string>
+    <string name="app_name_lite">meowz-android Lite</string>
 
     <!-- Tabs -->
     <string name="tab_home">Trang chủ</string>
@@ -35,7 +36,7 @@
     <string name="home_top_traffic">Lưu lượng nhiều nhất</string>
     <string name="home_vpn_toggle">Bật/tắt VPN</string>
     <!-- Quick Settings tile: it mirrors the switch above and reuses the home_* status strings. -->
-    <string name="tile_label">MeowZ VPN</string>
+    <string name="tile_label">meowz-android VPN</string>
     <string name="home_route_mode">Chế độ định tuyến</string>
     <string name="route_mode_rule">Quy tắc</string>
     <string name="route_mode_global">Toàn cục</string>
@@ -45,7 +46,7 @@
     <string name="home_exit_ip_failed">Không tra cứu được</string>
     <string name="home_exit_ip_retry">Nhấn để thử lại</string>
     <string name="home_exit_ip_refresh">Làm mới IP đầu ra</string>
-    <string name="home_exit_ip_bypassed">Proxy theo ứng dụng đang để Meow nằm ngoài VPN, nên đây là IP kết nối trực tiếp của bạn</string>
+    <string name="home_exit_ip_bypassed">Proxy theo ứng dụng đang để meowz-android nằm ngoài VPN, nên đây là IP kết nối trực tiếp của bạn</string>
 
     <!-- Proxy groups -->
     <string name="proxy_groups_title">Nhóm proxy</string>
@@ -234,13 +235,13 @@
     <string name="override_quic_no_override">Không ghi đè</string>
     <string name="override_quic_block">Chặn UDP của ứng dụng đến cổng 443</string>
     <string name="override_quic_allow">Không chặn UDP của ứng dụng đến cổng 443</string>
-    <string name="override_quic_limit">Chỉ loại bỏ UDP của ứng dụng đến cổng đích 443 mà Meow chuyển tiếp. Các cổng khác và lưu lượng ZeroTier nằm ngoài cài đặt này.</string>
+    <string name="override_quic_limit">Chỉ loại bỏ UDP của ứng dụng đến cổng đích 443 mà meowz chuyển tiếp. Các cổng khác và lưu lượng ZeroTier nằm ngoài cài đặt này.</string>
     <string name="override_dns_hijack">Chặn tất cả yêu cầu DNS</string>
     <string name="override_dns_hijack_default">Mặc định của ứng dụng (bật)</string>
     <string name="override_dns_hijack_on">Bật</string>
     <string name="override_dns_hijack_off">Tắt</string>
     <string name="override_dns_hijack_help">Về việc chặn DNS</string>
-    <string name="override_dns_hijack_detail">Áp dụng vào lần kết nối VPN tiếp theo. Meow chặn các yêu cầu DNS thông thường đi qua VPN (cổng 53 UDP và TCP), nhưng không giải mã DNS mã hóa. Khi tắt, Meow vẫn xử lý yêu cầu đến máy chủ DNS của VPN. Máy chủ DNS thượng nguồn và tuyến ZeroTier không thay đổi.</string>
+    <string name="override_dns_hijack_detail">Áp dụng vào lần kết nối VPN tiếp theo. meowz chặn các yêu cầu DNS thông thường đi qua VPN (cổng 53 UDP và TCP), nhưng không giải mã DNS mã hóa. Khi tắt, meowz vẫn xử lý yêu cầu đến máy chủ DNS của VPN. Máy chủ DNS thượng nguồn và tuyến ZeroTier không thay đổi.</string>
     <string name="override_preview">Xem trước kết nối tiếp theo</string>
     <string name="override_ipv6_on">IPv6 qua VPN và bật AAAA</string>
     <string name="override_ipv6_off">Chặn IPv6 cho ứng dụng dùng VPN và tắt AAAA</string>
@@ -300,7 +301,7 @@
     <string name="advanced_process_always">Luôn luôn</string>
     <string name="advanced_process_strict">Nghiêm ngặt</string>
     <string name="advanced_next_start">Thay đổi đã lưu sẽ áp dụng khi VPN khởi động lần tới. Bản xem trước bao gồm các lựa chọn chưa lưu.</string>
-    <string name="advanced_process_detail">Chế độ Luôn luôn tìm tên gói và UID của ứng dụng cho các luồng Meow mới nếu Android xác định được chủ sở hữu. Chế độ Tắt bỏ qua bước này nên quy tắc và thống kê theo ứng dụng có thể thiếu thông tin chủ sở hữu.</string>
+    <string name="advanced_process_detail">Chế độ Luôn luôn tìm tên gói và UID của ứng dụng cho các luồng meowz mới nếu Android xác định được chủ sở hữu. Chế độ Tắt bỏ qua bước này nên quy tắc và thống kê theo ứng dụng có thể thiếu thông tin chủ sở hữu.</string>
     <string name="advanced_process_sdk">Cần Android 10 trở lên để tìm ứng dụng sở hữu kết nối.</string>
     <string name="advanced_process_strict_unavailable">Chế độ Nghiêm ngặt không khả dụng vì VPN Android không tra được chủ sở hữu khi một quy tắc yêu cầu. Nếu hồ sơ không đặt chế độ hoặc đặt Nghiêm ngặt, giá trị kế thừa là Luôn luôn.</string>
     <string name="advanced_preview_unavailable">Không đọc được giá trị hồ sơ</string>
@@ -312,7 +313,7 @@
     <string name="advanced_data">Dữ liệu và công cụ</string>
     <string name="advanced_dns_unavailable">Android yêu cầu DNS Fake-IP trong VPN. Không có DNS qua HTTP/3, ghi đè DNS hệ thống hoặc trình lắng nghe DNS riêng.</string>
     <string name="advanced_listeners_unavailable">VPN Android không khởi chạy trình lắng nghe proxy HTTP, SOCKS, kết hợp hoặc trong suốt. Không có tùy chọn cổng, xác thực và liên kết mạng LAN.</string>
-    <string name="advanced_controller_unavailable">Meow quản lý bộ điều khiển cục bộ có xác thực. Không thể ghi đè địa chỉ bộ điều khiển, TLS, CORS và thông tin xác thực trên Android.</string>
+    <string name="advanced_controller_unavailable">meowz quản lý bộ điều khiển cục bộ có xác thực. Không thể ghi đè địa chỉ bộ điều khiển, TLS, CORS và thông tin xác thực trên Android.</string>
     <string name="advanced_routing_unavailable">Chế độ định tuyến được quản lý ở màn hình chính. Android không có mức nhật ký theo hồ sơ.</string>
     <string name="advanced_sniffer_unavailable">VPN Android không dùng bộ nhận diện lưu lượng của lõi. Tùy chọn giao thức, cổng, tên miền, địa chỉ và đích không khả dụng.</string>
     <string name="advanced_data_unavailable">Android dùng dữ liệu địa lý tích hợp. Chế độ dữ liệu địa lý, nhập dữ liệu và công cụ khóa age không khả dụng tại đây.</string>
@@ -320,20 +321,19 @@
     <string name="settings_show_exit_ip">Hiển thị IP đầu ra</string>
     <string name="settings_show_exit_ip_desc">Tra cứu IP công khai qua ip.sb, ipwho.is hoặc ipinfo.io và hiển thị ở Trang chủ</string>
     <string name="settings_start_on_boot">Tự khởi động cùng máy</string>
-    <string name="settings_start_on_boot_desc">Kết nối VPN khi điện thoại khởi động. Một số điện thoại còn cần cho phép Meow tự khởi động trong cài đặt hệ thống.</string>
+    <string name="settings_start_on_boot_desc">Kết nối VPN khi điện thoại khởi động. Một số điện thoại còn cần cho phép meowz-android tự khởi động trong cài đặt hệ thống.</string>
     <string name="boot_connect_title">Không thể kết nối khi khởi động</string>
     <string name="boot_connect_text">Nhấn để kết nối</string>
     <string name="settings_privacy_policy">Chính sách quyền riêng tư</string>
     <string name="settings_about">Giới thiệu</string>
     <string name="settings_source_code">Mã nguồn</string>
-    <string name="settings_source_url">github.com/madeye/meow</string>
     <string name="settings_version_unavailable">Không khả dụng</string>
     <string name="settings_check_updates">Kiểm tra cập nhật</string>
     <string name="settings_updates_github">Tìm bản phát hành mới nhất trên GitHub</string>
-    <string name="settings_updates_play">Mở Meow trên Google Play</string>
+    <string name="settings_updates_play">Mở meowz-android trên Google Play</string>
     <string name="settings_update_latest">Bạn đang dùng phiên bản mới nhất (%1$s)</string>
     <string name="settings_update_failed">Không thể kiểm tra cập nhật: %1$s</string>
-    <string name="settings_update_available">Đã có Meow %1$s</string>
+    <string name="settings_update_available">Đã có meowz-android %1$s</string>
     <string name="settings_update_download">Tải xuống</string>
     <string name="settings_update_view">Xem bản phát hành</string>
     <string name="settings_update_later">Để sau</string>
@@ -526,7 +526,7 @@
     <string name="advanced_log_error">Lỗi</string>
     <string name="advanced_log_silent">Tắt ghi</string>
     <string name="advanced_route_mode_next">Chế độ định tuyến khi khởi động lần sau</string>
-    <string name="advanced_route_mode_next_detail">Lưu ngay để dùng khi Meow khởi động lần sau. Kết nối hiện tại không thay đổi. Để đổi ngay, hãy dùng Trang chủ.</string>
+    <string name="advanced_route_mode_next_detail">Lưu ngay để dùng khi meowz khởi động lần sau. Kết nối hiện tại không thay đổi. Để đổi ngay, hãy dùng Trang chủ.</string>
     <string name="advanced_route_mode_save_failed">Không lưu được chế độ định tuyến cho lần khởi động sau.</string>
     <string name="advanced_fake_ip_filter">Bộ lọc Fake-IP</string>
     <string name="advanced_fake_ip_filter_mode">Chế độ lọc</string>
@@ -563,8 +563,8 @@
     <string name="advanced_nameserver_policy_invalid">Nhập mẫu tên miền không trùng và địa chỉ UDP hoặc TCP dạng số kèm cổng.</string>
     <string name="advanced_nameserver_policy_clear">Xóa quy tắc</string>
     <string name="advanced_nameserver_policy_routing_note">Máy chủ dự phòng vẫn có thể trả lời nếu cấu hình không dùng chính sách độc quyền. Bộ phân giải DIRECT riêng chỉ theo các quy tắc này nếu cấu hình bật tùy chọn đó.</string>
-    <string name="dns_clear_cache">Xóa bộ nhớ đệm DNS của Meow</string>
-    <string name="dns_clear_cache_busy">Đang xóa bộ nhớ đệm DNS của Meow…</string>
-    <string name="dns_clear_cache_done">Đã xóa bộ nhớ đệm DNS của Meow</string>
-    <string name="dns_clear_cache_failed">Không thể xóa bộ nhớ đệm DNS của Meow</string>
+    <string name="dns_clear_cache">Xóa bộ nhớ đệm DNS của meowz</string>
+    <string name="dns_clear_cache_busy">Đang xóa bộ nhớ đệm DNS của meowz…</string>
+    <string name="dns_clear_cache_done">Đã xóa bộ nhớ đệm DNS của meowz</string>
+    <string name="dns_clear_cache_failed">Không thể xóa bộ nhớ đệm DNS của meowz</string>
 </resources>

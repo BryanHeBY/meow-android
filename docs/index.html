@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Meow - A Smart Cat for Your Internet</title>
+    <title>meowz-android · Android VPN and proxy client</title>
+    <meta name="description" content="Clash-compatible Android VPN and proxy client powered by the meowz kernel.">
     <link rel="icon" type="image/png" href="icon.png">
     <link rel="apple-touch-icon" href="icon.png">
     <style>
@@ -37,6 +38,7 @@
             color: #b8b5ff;
             margin-bottom: 32px;
         }
+        .hero .desc a { color: #b8b5ff; }
         .hero .desc {
             max-width: 560px;
             margin: 0 auto 40px;
@@ -67,11 +69,7 @@
             transform: translateY(-2px);
             box-shadow: 0 6px 20px rgba(0,0,0,0.3);
         }
-        .badge-play {
-            background: #6c5ce7;
-            color: #fff;
-        }
-.badge-github {
+        .badge-github {
             background: #333;
             color: #fff;
         }
@@ -88,6 +86,24 @@
             max-width: 900px;
             border-radius: 16px;
             box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+        }
+
+        .screenshots {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 16px;
+            max-width: 900px;
+            margin: 16px auto 0;
+            padding: 0 20px;
+        }
+        .screenshots img {
+            display: block;
+            width: 100%;
+            height: auto;
+            border-radius: 12px;
+        }
+        @media (max-width: 640px) {
+            .screenshots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
 
         .features {
@@ -123,30 +139,6 @@
             line-height: 1.6;
         }
 
-        .screenshots {
-            max-width: 1000px;
-            margin: 0 auto;
-            padding: 20px 20px 60px;
-            text-align: center;
-        }
-        .screenshots h2 {
-            font-size: 1.8rem;
-            margin-bottom: 32px;
-            color: #b8b5ff;
-        }
-        .screenshots .scroll {
-            display: flex;
-            gap: 20px;
-            justify-content: center;
-            flex-wrap: wrap;
-        }
-        .screenshots img {
-            height: 420px;
-            border-radius: 16px;
-            border: 2px solid rgba(255,255,255,0.1);
-            box-shadow: 0 4px 16px rgba(0,0,0,0.3);
-        }
-
         footer {
             text-align: center;
             padding: 40px 20px;
@@ -161,24 +153,20 @@
 <body>
 
 <div class="hero">
-    <img src="icon.png" alt="Meow app icon">
-    <h1>Meow</h1>
-    <p class="tagline">A smart cat that helps you leap over firewalls</p>
+    <img src="icon.png" alt="meowz-android app icon">
+    <h1>meowz-android</h1>
+    <p class="tagline">Android VPN and proxy client</p>
     <p class="desc">
-        Meet your adorable feline companion on the internet. With soft paws and sharp instincts,
-        Meow quietly guides your traffic through walls and obstacles &mdash; landing safely on the
-        other side every time.
+        Import a Clash-compatible profile, choose proxy nodes, and control which apps use your VPN.
+        The app uses the <a href="https://github.com/BryanHeBY/MeowZ">meowz kernel</a> and is an Android fork of
+        <a href="https://github.com/meow-rs/meow-android">meow-android</a>.
     </p>
     <div class="badges">
-        <a class="badge badge-play" href="https://play.google.com/store/apps/details?id=io.github.madeye.meow">
-            <svg viewBox="0 0 24 24"><path d="M3.61 1.814L13.793 12 3.61 22.186a.996.996 0 0 1-.61-.92V2.734c0-.384.22-.72.61-.92zm1.06-.46l11.06 6.39L6.29 11.09 4.67 1.354zM4.67 22.646l1.62-9.736 9.44 3.346-11.06 6.39zm16.28-11.58L18.4 12l2.55 1.934L24 12l-3.05-1.934z"/></svg>
-            Google Play
-        </a>
-<a class="badge badge-github" href="https://github.com/madeye/meow/releases/latest">
+        <a class="badge badge-github" href="https://github.com/BryanHeBY/meowz-android/releases/latest">
             <svg viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
             Download
         </a>
-        <a class="badge badge-github" href="https://github.com/madeye/meow">
+        <a class="badge badge-github" href="https://github.com/BryanHeBY/meowz-android">
             <svg viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
             Source Code
         </a>
@@ -186,24 +174,31 @@
 </div>
 
 <div class="feature-graphic">
-    <img src="feature.png" alt="Meow feature graphic">
+    <img src="feature.png" alt="meowz-android feature graphic">
 </div>
+
+<section class="screenshots" aria-label="App screenshots">
+    <img src="screenshots/home.png" alt="Home with the VPN switch and route mode" width="1080" height="1920" loading="lazy">
+    <img src="screenshots/subscribe.png" alt="Subscriptions with URL, QR code, and file import" width="1080" height="1920" loading="lazy">
+    <img src="screenshots/utility.png" alt="Utility with traffic, DNS, and diagnostics" width="1080" height="1920" loading="lazy">
+    <img src="screenshots/settings.png" alt="Settings with app and engine versions" width="1080" height="1920" loading="lazy">
+</section>
 
 <div class="features">
     <div class="feature">
         <div class="icon">&#128049;</div>
         <h3>One-Tap Connect</h3>
-        <p>So simple even a cat can do it. Flip the switch and your kitty roams free across the internet.</p>
+        <p>Start your VPN from the app, a Quick Settings tile, or after boot.</p>
     </div>
     <div class="feature">
         <div class="icon">&#128272;</div>
         <h3>Shadowsocks, Trojan &amp; AnyTLS</h3>
-        <p>Built-in support for popular proxy protocols, plus native <code>simple-obfs</code> and <code>v2ray-plugin</code> &mdash; no extra binaries. Powered by meow-rs for blazing fast performance.</p>
+        <p>Use built-in proxy protocols and transports through the meowz kernel.</p>
     </div>
     <div class="feature">
         <div class="icon">&#128506;</div>
         <h3>Smart Routing</h3>
-        <p>Rule-based traffic routing sends only what's needed through the tunnel. Your cat knows all the secret paths.</p>
+        <p>Route by rule and choose which Android apps use the VPN. The Full edition also supports ZeroTier networking.</p>
     </div>
     <div class="feature">
         <div class="icon">&#128200;</div>
@@ -217,18 +212,8 @@
     </div>
     <div class="feature">
         <div class="icon">&#128737;</div>
-        <h3>Privacy First</h3>
-        <p>No tracking, no ads. Fully open source &mdash; verify every line of code yourself.</p>
-    </div>
-</div>
-
-<div class="screenshots">
-    <h2>Screenshots</h2>
-    <div class="scroll">
-        <img src="screenshots/home.png" alt="Home screen">
-        <img src="screenshots/subscribe.png" alt="Subscriptions">
-        <img src="screenshots/traffic.png" alt="Traffic monitor">
-        <img src="screenshots/settings.png" alt="Settings">
+        <h3>DNS and diagnostics</h3>
+        <p>Choose DNS upstreams and inspect live connections, DNS results, and logs on your device.</p>
     </div>
 </div>
 
@@ -236,11 +221,10 @@
     <p>
         <a href="privacy-policy.html">Privacy Policy</a>
         &nbsp;&middot;&nbsp;
-        <a href="https://github.com/madeye/meow">GitHub</a>
+        <a href="https://github.com/BryanHeBY/meowz-android">GitHub</a>
         &nbsp;&middot;&nbsp;
-        <a href="https://github.com/madeye/meow/issues">Feedback</a>
+        <a href="https://github.com/BryanHeBY/meowz-android/issues">Feedback</a>
     </p>
-    <p style="margin-top: 12px;">Made with love. Meow~</p>
 </footer>
 
 </body>

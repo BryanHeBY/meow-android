@@ -2,9 +2,9 @@ name: Lint
 
 on:
   push:
-    branches: [master, main]
+    branches: [main]
   pull_request:
-    branches: [master, main]
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -18,8 +18,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Decode google-services.json
         if: env.GOOGLE_SERVICES_JSON != ''
@@ -45,7 +43,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ~/.cargo/bin/cargo-ndk
-            core/src/main/rust/meow-android-ffi/target
+            core/src/main/rust/meowz-android-ffi/target
           key: cargo-lint-${{ runner.os }}-${{ hashFiles('core/src/main/rust/**/Cargo.lock') }}
           restore-keys: cargo-lint-${{ runner.os }}-
 
@@ -79,8 +77,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -93,19 +89,27 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            core/src/main/rust/meow-android-ffi/target
+            core/src/main/rust/meowz-android-ffi/target
           key: cargo-clippy-${{ runner.os }}-${{ hashFiles('core/src/main/rust/**/Cargo.lock') }}
           restore-keys: cargo-clippy-${{ runner.os }}-
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Prepare the pinned MeowZ headers
+        run: bash tools/gradle-ci.sh :core:prepareMeowzAndroidBundle
+
       - name: Clippy
-        working-directory: core/src/main/rust/meow-android-ffi
-        run: cargo clippy -- -D warnings
+        working-directory: core/src/main/rust/meowz-android-ffi
+        run: cargo clippy --locked --no-default-features -- -D warnings
 
       - name: Rustfmt
-        working-directory: core/src/main/rust/meow-android-ffi
+        working-directory: core/src/main/rust/meowz-android-ffi
         run: cargo fmt --all --check
 
 
       - name: Rust unit tests
-        working-directory: core/src/main/rust/meow-android-ffi
-        run: cargo test --lib
+        working-directory: core/src/main/rust/meowz-android-ffi
+        run: cargo test --locked --no-default-features --lib

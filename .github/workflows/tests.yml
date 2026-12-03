@@ -2,9 +2,9 @@ name: Tests
 
 on:
   push:
-    branches: [master, main]
+    branches: [main]
   pull_request:
-    branches: [master, main]
+    branches: [main]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -31,8 +31,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Decode google-services.json
         if: env.GOOGLE_SERVICES_JSON != ''
@@ -54,7 +52,7 @@ jobs:
       - name: Gradle cache
         uses: gradle/actions/setup-gradle@v6
         with:
-          cache-read-only: ${{ github.event.repository.default_branch != github.ref_name && (github.event_name != 'push' || github.ref != 'refs/heads/feat/zerotier-overlay-policy') }}
+          cache-read-only: ${{ github.event.repository.default_branch != github.ref_name }}
 
       - name: Unit tests
         run: bash tools/gradle-ci.sh :core:testDebugUnitTest :mobile:testDebugUnitTest -PTARGET_ABI=x86_64 -PCARGO_PROFILE=debug
@@ -75,8 +73,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Decode google-services.json
         if: env.GOOGLE_SERVICES_JSON != ''
@@ -102,7 +98,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ~/.cargo/bin/cargo-ndk
-            core/src/main/rust/meow-android-ffi/target
+            core/src/main/rust/meowz-android-ffi/target
           key: cargo-androidtest-${{ runner.os }}-${{ hashFiles('core/src/main/rust/**/Cargo.lock') }}
           restore-keys: cargo-androidtest-${{ runner.os }}-
 

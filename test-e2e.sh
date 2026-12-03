@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 #
-# End-to-end test: meow-android on Android emulator
+# End-to-end test: meowz-android on Android emulator
 #
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 EMULATOR="${EMULATOR:-/Volumes/Data/workspace/android/emulator/emulator}"
 ADB="${ADB:-/Volumes/Data/workspace/android/platform-tools/adb}"
-AVD="${AVD:-pixel8_meow}"
+AVD="${AVD:-pixel8_meowz_android}"
 # ABI splits are disabled (Helpers.kt), so the debug build emits a single
 # mobile-debug.apk regardless of -PTARGET_ABI. Matches test-e2e-http.sh.
 APK="${APK:-$SCRIPT_DIR/mobile/build/outputs/apk/debug/mobile-debug.apk}"
 SSSERVER="${SSSERVER:-ssserver}"
-PKG="${PKG:-io.github.madeye.meow}"
-MAIN_ACTIVITY="${MAIN_ACTIVITY:-$PKG/.MainActivity}"
+PKG="${PKG:-io.github.bryanheby.meowz}"
+MAIN_ACTIVITY="${MAIN_ACTIVITY:-$PKG/io.github.bryanheby.meowz.android.MainActivity}"
 
 SS_ADDR="0.0.0.0:8388"
 SS_PASSWORD="testpassword123"
@@ -235,7 +235,7 @@ info "  Creating database with subscription profile on host..."
 SUB_YAML=$(cat /tmp/test-sub/config.yaml)
 
 # Create a fresh Room database on the host with the correct schema.
-# Schema must match core/schemas/io.github.madeye.meow.database.PrivateDatabase/4.json —
+# Schema must match core/schemas/io.github.bryanheby.meowz.android.database.PrivateDatabase/4.json —
 # Room refuses to open a pre-packaged DB whose identity hash or column set drifts
 # from the generated schema, and the process crashes in Application.onCreate().
 rm -f /tmp/meow.db /tmp/meow.db-wal /tmp/meow.db-shm
@@ -515,14 +515,14 @@ echo "+-----+--------------------+--------+------------------------+"
 
 echo ""
 if [[ $PASS -eq $TOTAL ]]; then
-    info "Relevant logcat (VPN/meow):"
-    grep -iE "meow|meow|vpn|tun" "$LOGCAT_FILE" | tail -30 || true
+    info "Relevant logcat (VPN/meowz-android):"
+    grep -iE "meowz-android|meowz|vpn|tun" "$LOGCAT_FILE" | tail -30 || true
     echo "  ALL TESTS PASSED"
     echo "  Full logcat: $LOGCAT_FILE"
     exit 0
 else
-    info "Relevant logcat (VPN/meow):"
-    grep -iE "meow|meow|vpn|tun" "$LOGCAT_FILE" | tail -50 || true
+    info "Relevant logcat (VPN/meowz-android):"
+    grep -iE "meowz-android|meowz|vpn|tun" "$LOGCAT_FILE" | tail -50 || true
     echo "  SOME TESTS FAILED"
     echo "  Full logcat: $LOGCAT_FILE"
     exit 1

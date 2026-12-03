@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="app_name">MeowZ</string>
+    <string name="app_name">meowz-android</string>
+    <string name="app_name_lite">meowz-android Lite</string>
 
     <!-- Tabs -->
     <string name="tab_home">Ana sayfa</string>
@@ -35,7 +36,7 @@
     <string name="home_top_traffic">En Çok Trafik</string>
     <string name="home_vpn_toggle">VPN bağlantısını aç veya kapat</string>
     <!-- Quick Settings tile: it mirrors the switch above and reuses the home_* status strings. -->
-    <string name="tile_label">MeowZ VPN</string>
+    <string name="tile_label">meowz-android VPN</string>
     <string name="home_route_mode">Yönlendirme modu</string>
     <string name="route_mode_rule">Kural</string>
     <string name="route_mode_global">Global</string>
@@ -45,7 +46,7 @@
     <string name="home_exit_ip_failed">Sorgulanamadı</string>
     <string name="home_exit_ip_retry">Tekrar denemek için dokunun</string>
     <string name="home_exit_ip_refresh">Çıkış IP\'sini yenile</string>
-    <string name="home_exit_ip_bypassed">Uygulama bazlı proxy ayarı Meow uygulamasını VPN dışında bırakıyor; bu nedenle burada doğrudan IP adresiniz görünüyor</string>
+    <string name="home_exit_ip_bypassed">Uygulama bazlı proxy ayarı meowz-android uygulamasını VPN dışında bırakıyor; bu nedenle burada doğrudan IP adresiniz görünüyor</string>
 
     <!-- Proxy groups -->
     <string name="proxy_groups_title">Proxy grupları</string>
@@ -242,13 +243,13 @@
     <string name="override_quic_no_override">Geçersiz kılma yok</string>
     <string name="override_quic_block">443 numaralı porta giden uygulama UDP trafiğini engelle</string>
     <string name="override_quic_allow">443 numaralı porta giden uygulama UDP trafiğini engelleme</string>
-    <string name="override_quic_limit">Yalnızca Meow’un ilettiği, hedef portu 443 olan uygulama UDP paketlerini düşürür. Diğer portlar ve ZeroTier trafiği bu ayarın dışındadır.</string>
+    <string name="override_quic_limit">Yalnızca meowz’un ilettiği, hedef portu 443 olan uygulama UDP paketlerini düşürür. Diğer portlar ve ZeroTier trafiği bu ayarın dışındadır.</string>
     <string name="override_dns_hijack">Tüm DNS isteklerini yakala</string>
     <string name="override_dns_hijack_default">Uygulama varsayılanı (açık)</string>
     <string name="override_dns_hijack_on">Açık</string>
     <string name="override_dns_hijack_off">Kapalı</string>
     <string name="override_dns_hijack_help">DNS yakalama hakkında</string>
-    <string name="override_dns_hijack_detail">Sonraki VPN bağlantısında uygulanır. Meow, VPN üzerinden geçen normal DNS isteklerini (UDP ve TCP bağlantı noktası 53) yakalar ancak şifreli DNS trafiğinin şifresini çözmez. Kapalıyken de VPN DNS sunucusuna giden istekler Meow tarafından işlenir. Üst DNS sunucuları ve ZeroTier rotaları değişmez.</string>
+    <string name="override_dns_hijack_detail">Sonraki VPN bağlantısında uygulanır. meowz, VPN üzerinden geçen normal DNS isteklerini (UDP ve TCP bağlantı noktası 53) yakalar ancak şifreli DNS trafiğinin şifresini çözmez. Kapalıyken de VPN DNS sunucusuna giden istekler meowz tarafından işlenir. Üst DNS sunucuları ve ZeroTier rotaları değişmez.</string>
     <string name="override_preview">Sonraki bağlantının önizlemesi</string>
     <string name="override_ipv6_on">IPv6 VPN üzerinden, AAAA etkin</string>
     <string name="override_ipv6_off">VPN uygulamaları için IPv6 engelli, AAAA devre dışı</string>
@@ -308,7 +309,7 @@
     <string name="advanced_process_always">Her zaman</string>
     <string name="advanced_process_strict">Katı</string>
     <string name="advanced_next_start">Kaydedilen değişiklikler VPN bir sonraki başlatıldığında uygulanır. Önizleme kaydedilmemiş seçimleri de içerir.</string>
-    <string name="advanced_process_detail">Her zaman modu, Android sahibi belirleyebildiğinde yeni Meow akışlarının uygulama paketini ve UID değerini arar. Kapalı mod aramayı atlar. Uygulama kuralları ve istatistiklerinde sahip bilgisi eksik olabilir.</string>
+    <string name="advanced_process_detail">Her zaman modu, Android sahibi belirleyebildiğinde yeni meowz akışlarının uygulama paketini ve UID değerini arar. Kapalı mod aramayı atlar. Uygulama kuralları ve istatistiklerinde sahip bilgisi eksik olabilir.</string>
     <string name="advanced_process_sdk">Uygulama sahibini bulmak için Android 10 veya üzeri gerekir.</string>
     <string name="advanced_process_strict_unavailable">Android VPN bir kural istediğinde uygulama sahibini arayamadığı için Katı modu kullanılamaz. Profilde mod belirtilmemişse veya Katı seçilmişse Her zaman kullanılır.</string>
     <string name="advanced_preview_unavailable">Profil değeri kullanılamıyor</string>
@@ -320,7 +321,7 @@
     <string name="advanced_data">Veri ve araçlar</string>
     <string name="advanced_dns_unavailable">Android, VPN içinde Fake-IP DNS gerektirir. HTTP/3 DNS, sistem DNS geçersiz kılma ve ayrı DNS dinleyicisi kullanılamaz.</string>
     <string name="advanced_listeners_unavailable">Android VPN HTTP, SOCKS, karma veya şeffaf proxy dinleyicileri başlatmaz. Dinleme portları, kimlik doğrulama ve yerel ağ bağlaması kullanılamaz.</string>
-    <string name="advanced_controller_unavailable">Meow, kimlik doğrulamalı yerel denetleyiciyi yönetir. Android geçersiz kılmalarında denetleyici adresi, TLS, CORS ve kimlik bilgileri değiştirilemez.</string>
+    <string name="advanced_controller_unavailable">meowz, kimlik doğrulamalı yerel denetleyiciyi yönetir. Android geçersiz kılmalarında denetleyici adresi, TLS, CORS ve kimlik bilgileri değiştirilemez.</string>
     <string name="advanced_routing_unavailable">Yönlendirme modu ana ekrandan yönetilir. Android profillere özel günlük düzeyi sunmaz.</string>
     <string name="advanced_sniffer_unavailable">Android VPN çekirdeğin trafik inceleyicisini çalıştırmaz. Protokol, port, alan adı, adres ve hedef seçenekleri kullanılamaz.</string>
     <string name="advanced_data_unavailable">Android yerleşik coğrafi verileri kullanır. Coğrafi veri modu, içe aktarma ve age anahtar araçları burada kullanılamaz.</string>
@@ -328,20 +329,19 @@
     <string name="settings_show_exit_ip">Çıkış IP\'sini göster</string>
     <string name="settings_show_exit_ip_desc">Ana sayfada genel IP adresinizi ip.sb, ipwho.is veya ipinfo.io üzerinden sorgular</string>
     <string name="settings_start_on_boot">Açılışta başlat</string>
-    <string name="settings_start_on_boot_desc">Telefon açıldığında VPN\'e bağlanır. Bazı telefonlarda ayrıca sistem ayarlarından Meow\'un otomatik başlatılmasına izin vermek gerekir.</string>
+    <string name="settings_start_on_boot_desc">Telefon açıldığında VPN\'e bağlanır. Bazı telefonlarda ayrıca sistem ayarlarından meowz-android\'un otomatik başlatılmasına izin vermek gerekir.</string>
     <string name="boot_connect_title">Açılışta bağlanılamadı</string>
     <string name="boot_connect_text">Bağlanmak için dokunun</string>
     <string name="settings_privacy_policy">Gizlilik Politikası</string>
     <string name="settings_about">Hakkında</string>
     <string name="settings_source_code">Kaynak kodu</string>
-    <string name="settings_source_url">github.com/madeye/meow</string>
     <string name="settings_version_unavailable">Mevcut değil</string>
     <string name="settings_check_updates">Güncellemeleri kontrol et</string>
     <string name="settings_updates_github">En son sürümü GitHub\'dan sorgular</string>
-    <string name="settings_updates_play">Meow uygulamasını Google Play\'de açar</string>
+    <string name="settings_updates_play">meowz-android uygulamasını Google Play\'de açar</string>
     <string name="settings_update_latest">En son sürümü kullanıyorsunuz (%1$s)</string>
     <string name="settings_update_failed">Güncellemeler kontrol edilemedi: %1$s</string>
-    <string name="settings_update_available">Meow %1$s sürümü yayınlandı</string>
+    <string name="settings_update_available">meowz-android %1$s sürümü yayınlandı</string>
     <string name="settings_update_download">İndir</string>
     <string name="settings_update_view">Sürümü görüntüle</string>
     <string name="settings_update_later">Daha sonra</string>
@@ -536,7 +536,7 @@
     <string name="advanced_log_error">Hata</string>
     <string name="advanced_log_silent">Sessiz</string>
     <string name="advanced_route_mode_next">Sonraki başlatmada yönlendirme modu</string>
-    <string name="advanced_route_mode_next_detail">Meow’un bir sonraki başlatması için hemen kaydedilir. Mevcut bağlantı değişmez. Şimdi değiştirmek için Ana Sayfa’yı kullanın.</string>
+    <string name="advanced_route_mode_next_detail">meowz’un bir sonraki başlatması için hemen kaydedilir. Mevcut bağlantı değişmez. Şimdi değiştirmek için Ana Sayfa’yı kullanın.</string>
     <string name="advanced_route_mode_save_failed">Sonraki başlatma için yönlendirme modu kaydedilemedi.</string>
     <string name="advanced_fake_ip_filter">Fake-IP filtresi</string>
     <string name="advanced_fake_ip_filter_mode">Filtre modu</string>
@@ -573,8 +573,8 @@
     <string name="advanced_nameserver_policy_invalid">Benzersiz alan adı kalıpları ve bağlantı noktalı sayısal UDP veya TCP adresleri girin.</string>
     <string name="advanced_nameserver_policy_clear">Kuralları temizle</string>
     <string name="advanced_nameserver_policy_routing_note">Profil özel ilke kullanmıyorsa yedek sunucu hâlâ yanıt verebilir. Ayrı DIRECT çözümleyicisi ancak profil etkinleştirirse bu kurallara uyar.</string>
-    <string name="dns_clear_cache">Meow DNS önbelleğini temizle</string>
-    <string name="dns_clear_cache_busy">Meow DNS önbelleği temizleniyor…</string>
-    <string name="dns_clear_cache_done">Meow DNS önbelleği temizlendi</string>
-    <string name="dns_clear_cache_failed">Meow DNS önbelleği temizlenemedi</string>
+    <string name="dns_clear_cache">meowz DNS önbelleğini temizle</string>
+    <string name="dns_clear_cache_busy">meowz DNS önbelleği temizleniyor…</string>
+    <string name="dns_clear_cache_done">meowz DNS önbelleği temizlendi</string>
+    <string name="dns_clear_cache_failed">meowz DNS önbelleği temizlenemedi</string>
 </resources>

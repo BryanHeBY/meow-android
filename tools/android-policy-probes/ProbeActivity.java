@@ -1,4 +1,4 @@
-package io.github.meowz.policymatrix;
+package io.github.bryanheby.meowz.android.policymatrix;
 
 import android.app.Activity;
 import android.os.Bundle;

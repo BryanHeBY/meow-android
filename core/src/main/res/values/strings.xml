@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MeowZ</string>
+    <string name="app_name">meowz-android</string>
     <string name="notification_channel_vpn">VPN status</string>
     <string name="notification_connecting">Connecting…</string>
     <string name="notification_stop">Stop</string>
@@ -9,7 +9,7 @@
     <string name="reboot_required">Reboot required</string>
     <string name="notification_vpn_active">VPN connected</string>
     <string name="notification_compact_traffic">%1$s · Total %2$s</string>
-    <string name="notification_meow_totals">Meow total ↑ %1$s  ↓ %2$s</string>
+    <string name="notification_proxy_totals">meowz total ↑ %1$s  ↓ %2$s</string>
     <string name="notification_connected_duration">Connected %1$s</string>
     <string name="notification_stop_unconfirmed">VPN stop not yet confirmed. Retrying…</string>
 </resources>

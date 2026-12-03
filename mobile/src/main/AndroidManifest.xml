@@ -15,18 +15,18 @@
         android:required="false" />
 
     <application
-        android:name="io.github.madeye.meow.App"
+        android:name="io.github.bryanheby.meowz.android.App"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="${meowLabel}"
+        android:label="${appLabel}"
         android:supportsRtl="true"
         android:theme="@style/Theme.Material3.DayNight.NoActionBar">
-        <!-- Firebase Analytics opt-in is per buildType (release=true, playRelease=false). -->
+        <!-- Analytics collection is disabled by the application configuration. -->
         <meta-data
             android:name="firebase_analytics_collection_enabled"
             android:value="${analyticsEnabled}" />
         <activity
-            android:name="io.github.madeye.meow.MainActivity"
+            android:name="io.github.bryanheby.meowz.android.MainActivity"
             android:exported="true"
             android:launchMode="singleTask">
             <!-- singleTask: a link tapped in a browser or chat app must reach
@@ -56,7 +56,7 @@
 
         <!-- Subscription QR scanner; started for a result by the Subscribe tab. -->
         <activity
-            android:name="io.github.madeye.meow.ui.screens.subscribe.SubscriptionScanActivity"
+            android:name="io.github.bryanheby.meowz.android.ui.screens.subscribe.SubscriptionScanActivity"
             android:exported="false" />
         <!-- Shares the subscription QR image; see res/xml/file_paths.xml. -->
         <provider
@@ -71,7 +71,8 @@
 
         <!-- Quick Settings VPN toggle. It runs in :vpn, beside the service it
              toggles, to read the service state in-process; see VpnTileService.
-             Only the system can bind it (BIND_QUICK_SETTINGS_TILE). -->
+             Only the system can bind it (BIND_QUICK_SETTINGS_TILE). Keep the
+             original component name so existing Quick Settings tiles survive. -->
         <service
             android:name="io.github.madeye.meow.tile.VpnTileService"
             android:exported="true"
@@ -92,7 +93,7 @@
              may launch it. Own task, out of recents, so it leaves nothing
              behind. -->
         <activity
-            android:name="io.github.madeye.meow.tile.TileConnectActivity"
+            android:name="io.github.bryanheby.meowz.android.tile.TileConnectActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:taskAffinity=""
@@ -103,7 +104,7 @@
              In :vpn, beside the service it starts, as the tile is. Not
              exported: the system delivers BOOT_COMPLETED to it anyway, and no
              other app can reach it. RECEIVE_BOOT_COMPLETED is in :core's
-             manifest. -->
+             manifest. Its original component name retains the user's opt-in. -->
         <receiver
             android:name="io.github.madeye.meow.boot.BootReceiver"
             android:enabled="false"

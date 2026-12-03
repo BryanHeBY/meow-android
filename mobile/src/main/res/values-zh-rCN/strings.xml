@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MeowZ</string>
+    <string name="app_name">meowz-android</string>
+    <string name="app_name_lite">meowz-android Lite</string>
 
     <!-- Tabs -->
     <string name="tab_home">首页</string>
@@ -35,7 +36,7 @@
     <string name="home_top_traffic">流量排行</string>
     <string name="home_vpn_toggle">开关 VPN</string>
     <!-- Quick Settings tile: it mirrors the switch above and reuses the home_* status strings. -->
-    <string name="tile_label">MeowZ VPN</string>
+    <string name="tile_label">meowz-android VPN</string>
     <string name="home_route_mode">路由模式</string>
     <string name="route_mode_rule">规则</string>
     <string name="route_mode_global">全局</string>
@@ -45,7 +46,7 @@
     <string name="home_exit_ip_failed">检测失败</string>
     <string name="home_exit_ip_retry">点击重试</string>
     <string name="home_exit_ip_refresh">刷新出口 IP</string>
-    <string name="home_exit_ip_bypassed">分应用代理未让 Meow 走 VPN，此为直连 IP</string>
+    <string name="home_exit_ip_bypassed">分应用代理未让 meowz-android 走 VPN，此为直连 IP</string>
 
     <!-- Proxy groups -->
     <string name="proxy_groups_title">代理分组</string>
@@ -234,13 +235,13 @@
     <string name="override_quic_no_override">不覆写</string>
     <string name="override_quic_block">阻止发往 443 端口的应用 UDP 流量</string>
     <string name="override_quic_allow">不阻止发往 443 端口的应用 UDP 流量</string>
-    <string name="override_quic_limit">仅丢弃由 Meow 转发且目标端口为 443 的应用 UDP 流量。此设置不影响其他端口或 ZeroTier 流量。</string>
+    <string name="override_quic_limit">仅丢弃由 meowz 转发且目标端口为 443 的应用 UDP 流量。此设置不影响其他端口或 ZeroTier 流量。</string>
     <string name="override_dns_hijack">拦截所有 DNS 请求</string>
     <string name="override_dns_hijack_default">应用默认（开启）</string>
     <string name="override_dns_hijack_on">开启</string>
     <string name="override_dns_hijack_off">关闭</string>
     <string name="override_dns_hijack_help">关于 DNS 拦截</string>
-    <string name="override_dns_hijack_detail">下次连接 VPN 时生效。Meow 会接管经过 VPN 的普通 DNS 请求（UDP/TCP 53 端口），不会解密 DoH、DoT 或 DoQ 等加密 DNS。关闭后，发往 VPN DNS 服务器的请求仍由 Meow 处理。DNS 上游和 ZeroTier 路由不变。</string>
+    <string name="override_dns_hijack_detail">下次连接 VPN 时生效。meowz 会接管经过 VPN 的普通 DNS 请求（UDP/TCP 53 端口），不会解密 DoH、DoT 或 DoQ 等加密 DNS。关闭后，发往 VPN DNS 服务器的请求仍由 meowz 处理。DNS 上游和 ZeroTier 路由不变。</string>
     <string name="override_preview">下次连接预览</string>
     <string name="override_ipv6_on">IPv6 经过 VPN，启用 AAAA</string>
     <string name="override_ipv6_off">VPN 内应用的 IPv6 已禁用，禁用 AAAA</string>
@@ -307,7 +308,7 @@
     <string name="advanced_process_always">始终</string>
     <string name="advanced_process_strict">严格</string>
     <string name="advanced_next_start">保存的更改将在 VPN 下次启动时应用。预览包含尚未保存的选项。</string>
-    <string name="advanced_process_detail">如果 Android 能识别连接归属，始终模式会为新的 Meow 流量查找应用包名和 UID。关闭后跳过查找，按应用匹配的规则和统计可能缺少归属信息。</string>
+    <string name="advanced_process_detail">如果 Android 能识别连接归属，始终模式会为新的 meowz 流量查找应用包名和 UID。关闭后跳过查找，按应用匹配的规则和统计可能缺少归属信息。</string>
     <string name="advanced_process_sdk">查找应用归属需要 Android 10 或更高版本。</string>
     <string name="advanced_process_strict_unavailable">Android VPN 无法在规则请求时查找应用归属，因此严格模式不可用。配置未指定模式或指定严格模式时，继承后使用始终模式。</string>
     <string name="advanced_preview_unavailable">无法读取配置值</string>
@@ -319,7 +320,7 @@
     <string name="advanced_data">数据和工具</string>
     <string name="advanced_dns_unavailable">Android 需要在 VPN 内使用 Fake-IP DNS。HTTP/3 DNS、系统 DNS 覆写和独立 DNS 监听不可用。</string>
     <string name="advanced_listeners_unavailable">Android VPN 不会启动 HTTP、SOCKS、混合或透明代理监听。监听端口、认证和局域网绑定不可用。</string>
-    <string name="advanced_controller_unavailable">Meow 管理经过认证的环回控制器。Android 覆写不支持自定义控制器地址、TLS、CORS 或凭据。</string>
+    <string name="advanced_controller_unavailable">meowz 管理经过认证的环回控制器。Android 覆写不支持自定义控制器地址、TLS、CORS 或凭据。</string>
     <string name="advanced_routing_unavailable">路由模式由首页管理。Android 不支持按配置设置日志级别。</string>
     <string name="advanced_sniffer_unavailable">Android VPN 不运行核心流量嗅探器。协议、端口、域名、地址和目标相关选项不可用。</string>
     <string name="advanced_data_unavailable">Android 使用内置地理数据。此处不支持地理数据模式、数据导入或 age 密钥工具。</string>
@@ -327,20 +328,19 @@
     <string name="settings_show_exit_ip">显示出口 IP</string>
     <string name="settings_show_exit_ip_desc">在首页通过 ip.sb、ipwho.is 或 ipinfo.io 查询公网 IP</string>
     <string name="settings_start_on_boot">开机自启动</string>
-    <string name="settings_start_on_boot_desc">开机后自动连接 VPN。部分手机还需要在系统设置里允许 Meow 自启动。</string>
+    <string name="settings_start_on_boot_desc">开机后自动连接 VPN。部分手机还需要在系统设置里允许 meowz-android 自启动。</string>
     <string name="boot_connect_title">开机未能自动连接</string>
     <string name="boot_connect_text">点按以连接</string>
     <string name="settings_privacy_policy">隐私政策</string>
     <string name="settings_about">关于</string>
     <string name="settings_source_code">源代码</string>
-    <string name="settings_source_url">github.com/madeye/meow</string>
     <string name="settings_version_unavailable">不可用</string>
     <string name="settings_check_updates">检查更新</string>
     <string name="settings_updates_github">从 GitHub 查询最新版本</string>
-    <string name="settings_updates_play">在 Google Play 中打开 Meow</string>
+    <string name="settings_updates_play">在 Google Play 中打开 meowz-android</string>
     <string name="settings_update_latest">已是最新版本（%1$s）</string>
     <string name="settings_update_failed">检查更新失败：%1$s</string>
-    <string name="settings_update_available">Meow %1$s 已发布</string>
+    <string name="settings_update_available">meowz-android %1$s 已发布</string>
     <string name="settings_update_download">下载</string>
     <string name="settings_update_view">查看发布页</string>
     <string name="settings_update_later">稍后</string>
@@ -526,7 +526,7 @@
     <string name="advanced_dns_hosts_format">每行填写一个主机名和一个 IP 地址。空表会清除继承的记录。</string>
     <string name="advanced_dns_hosts_invalid">请输入不重复的主机名及 IPv4 或 IPv6 地址。</string>
     <string name="advanced_route_mode_next">下次启动的路由模式</string>
-    <string name="advanced_route_mode_next_detail">立即保存，下次启动 Meow 时生效，不改动当前连接。如需立即切换，请在首页操作。</string>
+    <string name="advanced_route_mode_next_detail">立即保存，下次启动 meowz 时生效，不改动当前连接。如需立即切换，请在首页操作。</string>
     <string name="advanced_route_mode_save_failed">无法保存下次启动的路由模式。</string>
     <string name="advanced_fake_ip_filter">Fake-IP 过滤</string>
     <string name="advanced_fake_ip_filter_mode">过滤模式</string>
@@ -563,8 +563,8 @@
     <string name="advanced_nameserver_policy_invalid">请输入不重复的域名模式，以及带端口的 UDP 或 TCP 数字 IP 地址。</string>
     <string name="advanced_nameserver_policy_clear">清空规则</string>
     <string name="advanced_nameserver_policy_routing_note">如果配置未启用独占策略，仍可能使用回退上游。独立的 DIRECT 解析器仅在配置启用跟随策略时使用这些规则。</string>
-    <string name="dns_clear_cache">清除 Meow DNS 缓存</string>
-    <string name="dns_clear_cache_busy">正在清除 Meow DNS 缓存…</string>
-    <string name="dns_clear_cache_done">已清除 Meow DNS 缓存</string>
-    <string name="dns_clear_cache_failed">无法清除 Meow DNS 缓存</string>
+    <string name="dns_clear_cache">清除 meowz DNS 缓存</string>
+    <string name="dns_clear_cache_busy">正在清除 meowz DNS 缓存…</string>
+    <string name="dns_clear_cache_done">已清除 meowz DNS 缓存</string>
+    <string name="dns_clear_cache_failed">无法清除 meowz DNS 缓存</string>
 </resources>

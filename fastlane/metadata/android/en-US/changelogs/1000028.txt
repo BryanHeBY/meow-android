@@ -1,3 +1,4 @@
+• Independent Android client identity: meowz-android. Android package IDs and local profiles carry over for same-signer updates.
 - Traffic: today, this month and last month by host, app, policy and network, kept on the device.
 - New Statistics and Paw Print (engine event record) pages under Utility.
 - Connections: the app behind each flow, plus detail pages for connections and nodes (exit IP, NAT, speed tests).

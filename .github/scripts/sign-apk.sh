@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Signs an aligned, unsigned APK with Meow's release key, and refuses the
+# Signs an aligned, unsigned APK with the meowz-android release key, and refuses the
 # result unless it carries the release certificate.
 #
 # The key is the `release` environment's secrets (RELEASE_KEYSTORE_BASE64,
@@ -11,16 +11,17 @@
 # usage: sign-apk.sh <aligned.apk> <out.apk>
 set -euo pipefail
 
-# CN=meow-android, O=gengjiawen; valid until 2036-10-02. Releases up to
-# v1.0.8 carry madeye's certificate (5540c1f2...) instead: an APK signed here
-# cannot update one of those in place.
-RELEASE_CERT_SHA256=21ebc43a73b2fc147bbadb77ed35cd58cf0e23aa3a559c5c183ad04722e22eff
-# Not a secret: as one, Actions would mask "meow" on every line of the log.
-RELEASE_KEY_ALIAS=meow
-
 in=$1
 out=$2
 : "${RELEASE_KEYSTORE_BASE64:?no release key: run in the release environment}"
+: "${RELEASE_KEY_ALIAS:?set the fork's key alias in the release environment}"
+: "${RELEASE_CERT_SHA256:?set the fork's certificate fingerprint in the release environment}"
+expected_cert=${RELEASE_CERT_SHA256//:/}
+expected_cert=${expected_cert,,}
+if [[ ! $expected_cert =~ ^[0-9a-f]{64}$ ]]; then
+  echo '::error::RELEASE_CERT_SHA256 must be a SHA-256 certificate fingerprint'
+  exit 1
+fi
 
 bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 ks=$(mktemp -p "${RUNNER_TEMP:-/tmp}")
@@ -35,11 +36,11 @@ base64 -d <<<"$RELEASE_KEYSTORE_BASE64" >"$ks"
 # Every signer's certificate, whatever the line calls the signer: build-tools
 # 36 prints "Signer #1 certificate ...", 37 "V3.0 Signer: certificate ...".
 certs=$("$bt/apksigner" verify --print-certs "$out")
-signed_with=$(sed -n 's/.*certificate SHA-256 digest: //p' <<<"$certs" | sort -u)
-if [ "$signed_with" != "$RELEASE_CERT_SHA256" ]; then
+signed_with=$(sed -n 's/.*certificate SHA-256 digest: //p' <<<"$certs" | tr '[:upper:]' '[:lower:]' | tr -d ':' | sort -u)
+if [ "$signed_with" != "$expected_cert" ]; then
   rm -f "$out"
   echo "$certs"
-  echo "::error::signed with ${signed_with:-no certificate}, not the release certificate $RELEASE_CERT_SHA256"
+  echo "::error::signed with ${signed_with:-no certificate}; expected $expected_cert"
   exit 1
 fi
 ls -l "$out"

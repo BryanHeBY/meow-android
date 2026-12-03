@@ -27,6 +27,17 @@ val Project.zerotierEnabled: Boolean
             ?: throw org.gradle.api.GradleException("ZEROTIER must be true or false, was: " + value)
     }
 
+/** Keep the app and the native library on the same APK ABI filter. */
+val Project.targetAndroidAbi: String?
+    get() = providers.gradleProperty("TARGET_ABI").orNull?.let { target ->
+        when (target) {
+            "arm" -> "armeabi-v7a"
+            "arm64" -> "arm64-v8a"
+            "x86", "x86_64" -> target
+            else -> throw org.gradle.api.GradleException("Unsupported TARGET_ABI $target")
+        }
+    }
+
 fun Project.setupCommon() {
     // JVM 17 — required by sora-editor, whose inline functions are compiled at
     // 17. Bumped from 11 when sora-editor was added.
@@ -88,7 +99,7 @@ fun Project.setupApp() {
         buildTypes {
             getByName("debug") {
                 isPseudoLocalesEnabled = true
-                packagingOptions.doNotStrip("**/libmeow_android_ffi.so")
+                packagingOptions.doNotStrip("**/libmeowz_android_ffi.so")
             }
             getByName("release") {
                 isShrinkResources = true

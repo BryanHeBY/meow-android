@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# End-to-end test: meow-android routing all traffic through a local HTTP proxy
+# End-to-end test: meowz-android routing all traffic through a local HTTP proxy
 # on the host (a `type: http` outbound), and proof that app traffic egresses
 # through it (the proxy logs every CONNECT/forward request).
 #
@@ -15,9 +15,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 EMULATOR="${EMULATOR:-/Volumes/Data/workspace/android/emulator/emulator}"
 ADB="${ADB:-/Volumes/Data/workspace/android/platform-tools/adb}"
-AVD="${AVD:-meow_api35}"
+AVD="${AVD:-meowz_android_api35}"
 APK="${APK:-$SCRIPT_DIR/mobile/build/outputs/apk/debug/mobile-debug.apk}"
-PKG="io.github.madeye.meow"
+PKG="${PKG:-io.github.bryanheby.meowz}"
+MAIN_ACTIVITY="${MAIN_ACTIVITY:-$PKG/io.github.bryanheby.meowz.android.MainActivity}"
 
 PROXY_PY="$SCRIPT_DIR/http_proxy.py"
 PROXY_PORT="${PROXY_PORT:-8889}"
@@ -25,7 +26,7 @@ PROXY_HOST_FROM_EMU="10.0.2.2"   # host loopback as seen from the emulator
 PROXY_LOG="$SCRIPT_DIR/e2e-http-proxy.log"
 LOGCAT_FILE="$SCRIPT_DIR/e2e-logcat.log"
 
-# Render at a real phone resolution. The meow_api35 AVD ships a WVGA800 skin
+# Render at a real phone resolution. The meowz_android_api35 AVD ships a WVGA800 skin
 # that forces the panel down to 480x800; override it to the native 1080x2400.
 EMU_SKIN="${EMU_SKIN:-1080x2400}"
 
@@ -137,9 +138,9 @@ info "Step 5: installing APK"
 info "installed"
 
 # Step 6: inject subscription DB (Room schema v4 — see
-# core/schemas/io.github.madeye.meow.database.PrivateDatabase/4.json)
+# core/schemas/io.github.bryanheby.meowz.android.database.PrivateDatabase/4.json)
 info "Step 6: injecting subscription DB"
-"$ADB" shell am start -W -n "$PKG/.MainActivity" >/dev/null
+"$ADB" shell am start -W -n "$MAIN_ACTIVITY" >/dev/null
 sleep 8
 screenshot "01_init"
 "$ADB" shell am force-stop "$PKG"; sleep 2
@@ -173,7 +174,7 @@ info "DB injected"
 
 # Step 7: enable VPN + accept consent
 info "Step 7: enabling VPN"
-"$ADB" shell am start -W -n "$PKG/.MainActivity" --ez auto_connect true >/dev/null
+"$ADB" shell am start -W -n "$MAIN_ACTIVITY" --ez auto_connect true >/dev/null
 sleep 6
 screenshot "02_launched"
 
@@ -249,6 +250,6 @@ if [[ "$PASS" -eq "$TOTAL" ]]; then
     echo "  ALL TESTS PASSED"; exit 0
 else
     echo "  SOME TESTS FAILED"
-    info "Relevant logcat:"; grep -iE "meow|meow|vpn|tun|http" "$LOGCAT_FILE" | tail -40 || true
+    info "Relevant logcat:"; grep -iE "meowz-android|meowz|vpn|tun|http" "$LOGCAT_FILE" | tail -40 || true
     exit 1
 fi

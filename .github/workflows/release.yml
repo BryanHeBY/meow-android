@@ -1,7 +1,7 @@
-name: Release
+name: meowz-android Release
 
 # The GitHub release's APK, signed with the release key. Push a `v*` tag and
-# this attaches `meow-<tag>-universal.apk` to that tag's release, replacing an
+# this attaches `meowz-android-<tag>-full-universal.apk` to that tag's release, replacing an
 # APK of that name already there, or creates the release as a draft (notes
 # from the version's fastlane changelog) when there is none yet. The Play AAB
 # still goes out from a developer machine via fastlane.
@@ -32,8 +32,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
           ref: ${{ inputs.ref || github.ref }}
 
       - name: Decode google-services.json
@@ -60,7 +58,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ~/.cargo/bin/cargo-ndk
-            core/src/main/rust/meow-android-ffi/target
+            core/src/main/rust/meowz-android-ffi/target
           key: cargo-${{ runner.os }}-universal-release-${{ hashFiles('core/src/main/rust/**/Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-universal-release-
 
@@ -78,25 +76,27 @@ jobs:
       # Every ABI in one APK (ABI splits are off); no KEYSTORE_PATH, so AGP
       # leaves it unsigned.
       - name: Build release APK (universal)
-        run: ./gradlew :mobile:assembleRelease -PCARGO_PROFILE=release
+        run: ./gradlew :mobile:assembleRelease -PCARGO_PROFILE=release -PZEROTIER=true
 
       - name: Align, and pick the release notes
         run: |
           mkdir -p "$RUNNER_TEMP/release"
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$bt/zipalign" -f 4 mobile/build/outputs/apk/release/mobile-release-unsigned.apk "$RUNNER_TEMP/release/aligned.apk"
+          python3 tools/verify-android-edition.py full mobile/build/outputs/apk/release/mobile-release-unsigned.apk \
+            --aapt "$bt/aapt" --release --abis arm64-v8a armeabi-v7a x86 x86_64
+          "$bt/zipalign" -P 16 -f 4 mobile/build/outputs/apk/release/mobile-release-unsigned.apk "$RUNNER_TEMP/release/aligned.apk"
           code=$(sed -n 's/^ *versionCode = \([0-9]*\).*/\1/p' buildSrc/src/main/kotlin/Helpers.kt)
           notes="fastlane/metadata/android/en-US/changelogs/$code.txt"
           if [ -f "$notes" ]; then
             cp "$notes" "$RUNNER_TEMP/release/notes.md"
           else
             echo "::warning::no $notes; a new release gets placeholder notes"
-            echo "Release $GITHUB_REF_NAME" > "$RUNNER_TEMP/release/notes.md"
+            echo "meowz-android $GITHUB_REF_NAME" > "$RUNNER_TEMP/release/notes.md"
           fi
 
       - uses: actions/upload-artifact@v4
         with:
-          name: meow-universal-unsigned
+          name: meowz-android-full-universal-unsigned
           path: ${{ runner.temp }}/release
           retention-days: 1
           compression-level: 0
@@ -118,7 +118,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: meow-universal-unsigned
+          name: meowz-android-full-universal-unsigned
           path: ${{ runner.temp }}/release
 
       - name: Sign with the release key
@@ -126,9 +126,11 @@ jobs:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ vars.RELEASE_KEY_ALIAS }}
+          RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
           NAME: ${{ inputs.ref || github.ref_name }}
         run: |
-          apk="meow-${NAME//\//-}-universal.apk"
+          apk="meowz-android-${NAME//\//-}-full-universal.apk"
           .github/scripts/sign-apk.sh "$RUNNER_TEMP/release/aligned.apk" "$apk"
           echo "APK=$apk" >> "$GITHUB_ENV"
 
@@ -136,7 +138,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
-          name: meow-universal-apk
+          name: meowz-android-full-universal-apk
           path: ${{ env.APK }}
           retention-days: 14
           compression-level: 0

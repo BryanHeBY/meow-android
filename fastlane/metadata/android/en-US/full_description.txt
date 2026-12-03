@@ -1,12 +1,8 @@
-Meow~
+meowz-android is an open-source Android VPN and proxy client powered by the meowz kernel. It is a fork of meow-android with a native Jetpack Compose interface.
 
-Meet Meow, your adorable feline companion on the internet! This smart little cat knows all the secret paths and hidden tunnels across the web. With soft paws and sharp instincts, Meow quietly guides your traffic through walls, fences, and obstacles — landing safely on the other side every time.
+• Import Clash-compatible profiles from subscription URLs, YAML files, and QR codes.
+• Route traffic by rules or in Global or Direct mode. Select nodes, run latency tests, and choose which apps use the VPN.
+• Configure DNS and per-profile overrides. Inspect connections, traffic, logs, and DNS results on your device.
+• Connect from the app, a Quick Settings tile, or after boot. The Full edition also offers ZeroTier networking.
 
-Features your kitty brings:
-- One-tap connect — even a cat can do it
-- Shadowsocks, Trojan & AnyTLS support
-- Smart rule-based routing
-- Real-time traffic monitor with pretty charts
-- Subscription-based server management
-
-Meow never scratches, never bites, and never lets you down. Just flip the switch and let your cat roam free~
+Bring a compatible profile or configure your own proxy servers. Source code and release downloads are available at github.com/BryanHeBY/meowz-android.

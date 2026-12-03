@@ -13,12 +13,12 @@ ANDROID_HOME=/path/to/sdk tools/android-policy-probes/build-probes.sh /tmp/polic
 
 Install both emitted APKs on an explicitly selected emulator serial.
 Confirm the packages have different UIDs with `pm list packages -U
-io.github.meowz.policymatrix`. Operate each one independently:
+io.github.bryanheby.meowz.android.policymatrix`. Operate each one independently:
 
 ```sh
-package=io.github.meowz.policymatrix.a  # or .b
+package=io.github.bryanheby.meowz.android.policymatrix.a  # or .b
 adb -s emulator-5554 shell am start -W \
-  -n "$package/io.github.meowz.policymatrix.ProbeActivity" \
+  -n "$package/io.github.bryanheby.meowz.android.policymatrix.ProbeActivity" \
   --es method udp --es host 10.0.2.2 --ei port 27938 --es nonce test-a
 adb -s emulator-5554 shell run-as "$package" cat files/probe-test-a
 ```

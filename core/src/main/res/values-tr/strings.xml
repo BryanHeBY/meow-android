@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MeowZ</string>
+    <string name="app_name">meowz-android</string>
     <string name="notification_channel_vpn">VPN durumu</string>
     <string name="notification_connecting">Bağlanıyor…</string>
     <string name="notification_stop">Durdur</string>
@@ -10,6 +10,6 @@
     <string name="reboot_required">Yeniden başlatma gerekli</string>
     <string name="notification_vpn_active">VPN bağlandı</string>
     <string name="notification_compact_traffic">%1$s · Toplam %2$s</string>
-    <string name="notification_meow_totals">Meow toplamı ↑ %1$s  ↓ %2$s</string>
+    <string name="notification_proxy_totals">meowz toplamı ↑ %1$s  ↓ %2$s</string>
     <string name="notification_connected_duration">Bağlantı süresi: %1$s</string>
 </resources>

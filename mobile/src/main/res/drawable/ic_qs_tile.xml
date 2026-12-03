@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SystemUI supplies the color. Keep the cheek silhouette and the
-     Meow-style slanted eyes legible in a small monochrome tile. -->
+     Slanted cat eyes legible in a small monochrome tile. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"

@@ -1,0 +1,46 @@
+[package]
+name = "meowz-android-ffi"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[lints.rust]
+unsafe_code = "allow"  # JNI requires unsafe
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+needless_return = "allow"
+# False positive on stable: thread_local! initializer is already wrapped in
+# `const { ... }`, but clippy's pattern-matcher doesn't see through the
+# macro expansion on this version.
+missing_const_for_thread_local = "allow"
+
+[features]
+default = ["zerotier"]
+zerotier = ["dep:futures", "dep:lwip"]
+
+[dependencies]
+android_logger = "0.14"
+anyhow = "1"
+futures = { version = "0.3", optional = true }
+jni = "0.21"
+libc = "0.2"
+log = "0.4"
+lwip = { version = "0.3", optional = true }
+maxminddb = { version = "0.27", features = ["mmap"] }
+parking_lot = "0.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+subtle = "2"
+tokio = { version = "1", features = ["net", "rt-multi-thread", "io-util", "sync", "macros", "time"] }
+url = "2"
+
+[build-dependencies]
+bindgen = "0.72"
+
+[patch.crates-io]
+# Android's protected direct fallback still needs its own packet stack.
+lwip = { git = "https://github.com/madeye/lwip", rev = "dab00c540cf0606fee14ddd99cfa6ec79d33681d" }

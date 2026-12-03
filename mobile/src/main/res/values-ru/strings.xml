@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MeowZ</string>
+    <string name="app_name">meowz-android</string>
+    <string name="app_name_lite">meowz-android Lite</string>
 
     <!-- Tabs -->
     <string name="tab_home">Главная</string>
@@ -35,7 +36,7 @@
     <string name="home_top_traffic">Топ трафика</string>
     <string name="home_vpn_toggle">Включить или выключить VPN</string>
     <!-- Quick Settings tile: it mirrors the switch above and reuses the home_* status strings. -->
-    <string name="tile_label">MeowZ VPN</string>
+    <string name="tile_label">meowz-android VPN</string>
     <string name="home_route_mode">Режим маршрутизации</string>
     <string name="route_mode_rule">Правила</string>
     <string name="route_mode_global">Глобальный</string>
@@ -45,7 +46,7 @@
     <string name="home_exit_ip_failed">Не удалось определить</string>
     <string name="home_exit_ip_retry">Нажмите, чтобы повторить</string>
     <string name="home_exit_ip_refresh">Обновить внешний IP</string>
-    <string name="home_exit_ip_bypassed">Из-за настройки «Прокси для приложений» Meow работает в обход VPN, поэтому здесь показан ваш прямой IP</string>
+    <string name="home_exit_ip_bypassed">Из-за настройки «Прокси для приложений» meowz-android работает в обход VPN, поэтому здесь показан ваш прямой IP</string>
 
     <!-- Proxy groups -->
     <string name="proxy_groups_title">Группы прокси</string>
@@ -258,13 +259,13 @@
     <string name="override_quic_no_override">Без переопределения</string>
     <string name="override_quic_block">Блокировать UDP приложений на порт 443</string>
     <string name="override_quic_allow">Не блокировать UDP приложений на порт 443</string>
-    <string name="override_quic_limit">Блокируются только перенаправляемые Meow пакеты UDP приложений с портом назначения 443. Другие порты и трафик ZeroTier не затрагиваются.</string>
+    <string name="override_quic_limit">Блокируются только перенаправляемые meowz пакеты UDP приложений с портом назначения 443. Другие порты и трафик ZeroTier не затрагиваются.</string>
     <string name="override_dns_hijack">Перехватывать все запросы DNS</string>
     <string name="override_dns_hijack_default">По умолчанию (включено)</string>
     <string name="override_dns_hijack_on">Вкл.</string>
     <string name="override_dns_hijack_off">Выкл.</string>
     <string name="override_dns_hijack_help">О перехвате DNS</string>
-    <string name="override_dns_hijack_detail">Применяется при следующем подключении VPN. Meow перехватывает обычные запросы DNS, проходящие через VPN (порт 53, UDP и TCP), но не расшифровывает зашифрованный DNS. При отключении Meow продолжает обрабатывать запросы к DNS-серверу VPN. Внешние DNS-серверы и маршруты ZeroTier не меняются.</string>
+    <string name="override_dns_hijack_detail">Применяется при следующем подключении VPN. meowz перехватывает обычные запросы DNS, проходящие через VPN (порт 53, UDP и TCP), но не расшифровывает зашифрованный DNS. При отключении meowz продолжает обрабатывать запросы к DNS-серверу VPN. Внешние DNS-серверы и маршруты ZeroTier не меняются.</string>
     <string name="override_preview">Настройки следующего подключения</string>
     <string name="override_ipv6_on">IPv6 через VPN и AAAA включены</string>
     <string name="override_ipv6_off">IPv6 для приложений VPN заблокирован, AAAA отключены</string>
@@ -324,7 +325,7 @@
     <string name="advanced_process_always">Всегда</string>
     <string name="advanced_process_strict">Строгий</string>
     <string name="advanced_next_start">Сохранённые изменения вступят в силу при следующем запуске VPN. Предпросмотр включает несохранённые параметры.</string>
-    <string name="advanced_process_detail">Режим «Всегда» запрашивает пакет и UID для новых соединений Meow, если Android определяет владельца. Режим «Выкл.» пропускает поиск. Правила и статистика по приложениям могут остаться без данных о владельце.</string>
+    <string name="advanced_process_detail">Режим «Всегда» запрашивает пакет и UID для новых соединений meowz, если Android определяет владельца. Режим «Выкл.» пропускает поиск. Правила и статистика по приложениям могут остаться без данных о владельце.</string>
     <string name="advanced_process_sdk">Для определения приложения требуется Android 10 или новее.</string>
     <string name="advanced_process_strict_unavailable">Строгий режим недоступен, поскольку VPN Android не может запрашивать владельца при проверке правила. Если в профиле указан строгий режим или значение отсутствует, используется режим «Всегда».</string>
     <string name="advanced_preview_unavailable">Значение профиля недоступно</string>
@@ -336,7 +337,7 @@
     <string name="advanced_data">Данные и инструменты</string>
     <string name="advanced_dns_unavailable">Android требует DNS с Fake-IP внутри VPN. DNS через HTTP/3, переопределение системного DNS и отдельный DNS-слушатель недоступны.</string>
     <string name="advanced_listeners_unavailable">VPN Android не запускает HTTP-, SOCKS-, смешанные и прозрачные прокси-слушатели. Порты, аутентификация и привязка к локальной сети недоступны.</string>
-    <string name="advanced_controller_unavailable">Meow управляет локальным контроллером с аутентификацией. Адреса контроллера, TLS, CORS и учётные данные недоступны для переопределения в Android.</string>
+    <string name="advanced_controller_unavailable">meowz управляет локальным контроллером с аутентификацией. Адреса контроллера, TLS, CORS и учётные данные недоступны для переопределения в Android.</string>
     <string name="advanced_routing_unavailable">Режим маршрутизации задаётся на главном экране. Android не поддерживает уровень журнала для отдельных профилей.</string>
     <string name="advanced_sniffer_unavailable">VPN Android не использует анализатор трафика ядра. Параметры протоколов, портов, доменов, адресов и назначения недоступны.</string>
     <string name="advanced_data_unavailable">Android использует встроенные геоданные. Режим геоданных, импорт и инструменты для ключей age здесь недоступны.</string>
@@ -344,20 +345,19 @@
     <string name="settings_show_exit_ip">Показывать внешний IP</string>
     <string name="settings_show_exit_ip_desc">Определяет ваш внешний IP на вкладке «Главная» через ip.sb, ipwho.is или ipinfo.io</string>
     <string name="settings_start_on_boot">Запуск при включении</string>
-    <string name="settings_start_on_boot_desc">Подключает VPN при включении телефона. На некоторых телефонах нужно также разрешить автозапуск Meow в настройках системы.</string>
+    <string name="settings_start_on_boot_desc">Подключает VPN при включении телефона. На некоторых телефонах нужно также разрешить автозапуск meowz-android в настройках системы.</string>
     <string name="boot_connect_title">Не удалось подключиться при запуске</string>
     <string name="boot_connect_text">Нажмите, чтобы подключиться</string>
     <string name="settings_privacy_policy">Политика конфиденциальности</string>
     <string name="settings_about">О приложении</string>
     <string name="settings_source_code">Исходный код</string>
-    <string name="settings_source_url">github.com/madeye/meow</string>
     <string name="settings_version_unavailable">Недоступно</string>
     <string name="settings_check_updates">Проверить обновления</string>
     <string name="settings_updates_github">Ищет последний выпуск на GitHub</string>
-    <string name="settings_updates_play">Открывает Meow в Google Play</string>
+    <string name="settings_updates_play">Открывает meowz-android в Google Play</string>
     <string name="settings_update_latest">У вас последняя версия (%1$s)</string>
     <string name="settings_update_failed">Не удалось проверить обновления: %1$s</string>
-    <string name="settings_update_available">Доступна новая версия Meow: %1$s</string>
+    <string name="settings_update_available">Доступна новая версия meowz-android: %1$s</string>
     <string name="settings_update_download">Скачать</string>
     <string name="settings_update_view">Открыть выпуск</string>
     <string name="settings_update_later">Позже</string>
@@ -556,7 +556,7 @@
     <string name="advanced_log_error">Ошибка</string>
     <string name="advanced_log_silent">Без записей</string>
     <string name="advanced_route_mode_next">Режим маршрутизации при следующем запуске</string>
-    <string name="advanced_route_mode_next_detail">Сохраняется сразу для следующего запуска Meow. Текущее подключение не изменится. Чтобы переключить режим сейчас, откройте главный экран.</string>
+    <string name="advanced_route_mode_next_detail">Сохраняется сразу для следующего запуска meowz. Текущее подключение не изменится. Чтобы переключить режим сейчас, откройте главный экран.</string>
     <string name="advanced_route_mode_save_failed">Не удалось сохранить режим маршрутизации для следующего запуска.</string>
     <string name="advanced_fake_ip_filter">Фильтр Fake-IP</string>
     <string name="advanced_fake_ip_filter_mode">Режим фильтра</string>
@@ -593,8 +593,8 @@
     <string name="advanced_nameserver_policy_invalid">Укажите разные шаблоны доменов и числовые адреса UDP или TCP с портом.</string>
     <string name="advanced_nameserver_policy_clear">Очистить правила</string>
     <string name="advanced_nameserver_policy_routing_note">Резервный сервер всё ещё может ответить, если профиль не требует исключительной политики. Отдельный резолвер DIRECT следует этим правилам только при включении в профиле.</string>
-    <string name="dns_clear_cache">Очистить кеш DNS Meow</string>
-    <string name="dns_clear_cache_busy">Очистка кеша DNS Meow…</string>
-    <string name="dns_clear_cache_done">Кеш DNS Meow очищен</string>
-    <string name="dns_clear_cache_failed">Не удалось очистить кеш DNS Meow</string>
+    <string name="dns_clear_cache">Очистить кеш DNS meowz</string>
+    <string name="dns_clear_cache_busy">Очистка кеша DNS meowz…</string>
+    <string name="dns_clear_cache_done">Кеш DNS meowz очищен</string>
+    <string name="dns_clear_cache_failed">Не удалось очистить кеш DNS meowz</string>
 </resources>
