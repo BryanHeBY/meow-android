@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Source on main to build and sign as a preview
+        description: Select main as the workflow branch and enter a main ref for the signing preview
         required: true
         default: main
         type: string

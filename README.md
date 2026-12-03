@@ -60,6 +60,12 @@ Android releases and kernel releases use separate version numbers. The shared Ko
 
 The E2E scripts require `adb`, an Android device or emulator, and local test servers. The Shadowsocks harness uses `ssserver`. The HTTP harness uses Python.
 
+### Branches and releases
+
+Use `dev` for day-to-day development. CI runs on both `dev` and `main`. Periodically fast-forward `main` to a verified commit from `dev`. If the branches have diverged, merge `main` into `dev` and verify the result before promoting it.
+
+For a signing preview, run `gh workflow run release.yml --ref main -f ref=main`. To release a version, wait for the release checks on `main`, then push the matching `vX.Y.Z` tag for that commit. GitHub Pages also uses `main`.
+
 ## Project links
 
 - [Source and issues](https://github.com/BryanHeBY/meowz-android)

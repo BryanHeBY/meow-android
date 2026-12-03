@@ -6,9 +6,9 @@ name: meowz-android APK
 # The Release workflow signs the public APKs with the distribution key.
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 concurrency:
