@@ -22,6 +22,7 @@ use std::sync::Arc;
 /// `getConnectionOwnerUid` takes.
 #[cfg(test)]
 pub const IPPROTO_TCP: i32 = 6;
+#[cfg(feature = "zerotier")]
 pub const IPPROTO_UDP: i32 = 17;
 
 /// The app that owns one connection.

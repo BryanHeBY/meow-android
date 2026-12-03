@@ -6,8 +6,8 @@ meowz-android is a Clash-compatible Android VPN and proxy client powered by the 
 
 ## Download
 
-- [meowz-android releases](https://github.com/BryanHeBY/meowz-android/releases) publish the signed Full APK as `meowz-android-<tag>-full-universal.apk`.
-- The [APK workflow](https://github.com/BryanHeBY/meowz-android/actions/workflows/apk.yml) builds arm64 Full APKs as `meowz-android-<commit>-full-arm64-v8a.apk`. Builds from `main` use the fork's release signer. PR and other branch artifacts use temporary test keys.
+- [meowz-android releases](https://github.com/BryanHeBY/meowz-android/releases) provide two signed Full APKs. Choose `meowz-android-<tag>-full-arm64-v8a.apk` for ARM64 phones or `meowz-android-<tag>-full-universal.apk` for ARM64, ARMv7, x86 and x86_64. Each release includes checksums and build metadata.
+- The [APK workflow](https://github.com/BryanHeBY/meowz-android/actions/workflows/apk.yml) builds `meowz-android-<commit>-full-arm64-v8a-test.apk` with a temporary test certificate.
 
 ## What the app does
 

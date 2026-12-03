@@ -1,0 +1,2 @@
+First public release of meowz-android, an Android fork of meow-android powered by MeowZ v1.3.0.
+Includes Android VPN, profile and per-app routing controls, live DNS updates and ZeroTier.

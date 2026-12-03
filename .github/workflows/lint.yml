@@ -98,6 +98,9 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Install Android NDK
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973"'
+
       - name: Prepare the pinned MeowZ headers
         run: bash tools/gradle-ci.sh :core:prepareMeowzAndroidBundle
 

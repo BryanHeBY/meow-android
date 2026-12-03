@@ -1,38 +1,62 @@
 name: meowz-android Release
 
-# The GitHub release's APK, signed with the release key. Push a `v*` tag and
-# this attaches `meowz-android-<tag>-full-universal.apk` to that tag's release, replacing an
-# APK of that name already there, or creates the release as a draft (notes
-# from the version's fastlane changelog) when there is none yet. The Play AAB
-# still goes out from a developer machine via fastlane.
-#
-# A dispatch is a dry run: it builds and signs `ref` and keeps the APK as an
-# artifact, publishing nothing.
 on:
   push:
-    tags: ['v*']
+    tags: ['v*.*.*']
   workflow_dispatch:
     inputs:
       ref:
-        description: Branch, tag or commit to build (dry run, no release)
+        description: Source on main to build and sign as a preview
         required: true
         default: main
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: android-release-${{ github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      source: ${{ steps.source.outputs.source }}
+      version: ${{ steps.source.outputs.version }}
+      version_code: ${{ steps.source.outputs.version_code }}
+      tag: ${{ steps.source.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the source and release version
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/prepare-release.sh
+
   build:
-    # ubuntu-24.04 for lwip's bindgen, as in apk.yml.
+    needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: 0
+      SOURCE: ${{ needs.verify.outputs.source }}
+      VERSION: ${{ needs.verify.outputs.version }}
+      VERSION_CODE: ${{ needs.verify.outputs.version_code }}
 
     steps:
       - uses: actions/checkout@v4
-          ref: ${{ inputs.ref || github.ref }}
+        with:
+          ref: ${{ needs.verify.outputs.source }}
+          persist-credentials: false
 
       - name: Decode google-services.json
         if: env.GOOGLE_SERVICES_JSON != ''
@@ -40,118 +64,145 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: echo "$GOOGLE_SERVICES_JSON" | base64 -d > mobile/google-services.json
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
 
-      - name: Cargo cache
-        uses: actions/cache@v4
+      - uses: actions/cache@v4
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            ~/.cargo/bin/cargo-ndk
-            core/src/main/rust/meowz-android-ffi/target
-          key: cargo-${{ runner.os }}-universal-release-${{ hashFiles('core/src/main/rust/**/Cargo.lock') }}
-          restore-keys: cargo-${{ runner.os }}-universal-release-
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: android-release-cargo-${{ runner.os }}-${{ hashFiles('core/src/main/rust/**/Cargo.lock') }}
 
-      - name: Install Android NDK
+      - name: Install Android SDK components
         run: |
-          echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;28.2.13676358" "ndk;27.0.12077973"
-          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "ndk;27.0.12077973"
 
-      - name: Install cargo-ndk
-        run: command -v cargo-ndk || cargo install cargo-ndk
+      - uses: gradle/actions/setup-gradle@v6
 
-      - name: Gradle cache
-        uses: gradle/actions/setup-gradle@v6
-
-      # Every ABI in one APK (ABI splits are off); no KEYSTORE_PATH, so AGP
-      # leaves it unsigned.
-      - name: Build release APK (universal)
-        run: ./gradlew :mobile:assembleRelease -PCARGO_PROFILE=release -PZEROTIER=true
-
-      - name: Align, and pick the release notes
+      - name: Build and verify both unsigned APKs
         run: |
-          mkdir -p "$RUNNER_TEMP/release"
-          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          python3 tools/verify-android-edition.py full mobile/build/outputs/apk/release/mobile-release-unsigned.apk \
-            --aapt "$bt/aapt" --release --abis arm64-v8a armeabi-v7a x86 x86_64
-          "$bt/zipalign" -P 16 -f 4 mobile/build/outputs/apk/release/mobile-release-unsigned.apk "$RUNNER_TEMP/release/aligned.apk"
-          code=$(sed -n 's/^ *versionCode = \([0-9]*\).*/\1/p' buildSrc/src/main/kotlin/Helpers.kt)
-          notes="fastlane/metadata/android/en-US/changelogs/$code.txt"
-          if [ -f "$notes" ]; then
-            cp "$notes" "$RUNNER_TEMP/release/notes.md"
-          else
-            echo "::warning::no $notes; a new release gets placeholder notes"
-            echo "meowz-android $GITHUB_REF_NAME" > "$RUNNER_TEMP/release/notes.md"
-          fi
+          ./gradlew :mobile:assembleRelease -PCARGO_PROFILE=release -PTARGET_ABI=arm64
+          bash .github/scripts/stage-release-apk.sh arm64-v8a "$RUNNER_TEMP/unsigned"
+          ./gradlew :mobile:assembleRelease -PCARGO_PROFILE=release
+          bash .github/scripts/stage-release-apk.sh universal "$RUNNER_TEMP/unsigned"
+
+      - name: Record the release inputs
+        run: |
+          cp "fastlane/metadata/android/en-US/changelogs/$VERSION_CODE.txt" "$RUNNER_TEMP/unsigned/notes.md"
+          python3 - "$RUNNER_TEMP/unsigned/build-info.json" <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          bundle = json.loads(Path("core/build/meowz/android-bundle/manifest.json").read_text())
+          config = Path("core/build.gradle.kts").read_text()
+          def pin(name, pattern):
+              return re.search(rf'{name}\.set\("({pattern})"\)', config)[1]
+
+          metadata = {
+              "source": os.environ["SOURCE"],
+              "versionName": os.environ["VERSION"],
+              "versionCode": int(os.environ["VERSION_CODE"]),
+              "kernel": {
+                  "tag": pin("releaseTag", r"v[0-9.]+"),
+                  "zipSha256": pin("archiveSha256", r"[a-f0-9]{64}"),
+                  "manifest": bundle,
+              },
+              "apks": {
+                  "arm64-v8a": ["arm64-v8a"],
+                  "universal": ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"],
+              },
+          }
+          Path(sys.argv[1]).write_text(json.dumps(metadata, indent=2) + "\n")
+          PY
 
       - uses: actions/upload-artifact@v4
         with:
-          name: meowz-android-full-universal-unsigned
-          path: ${{ runner.temp }}/release
-          retention-days: 1
+          name: meowz-android-release-unsigned
+          path: ${{ runner.temp }}/unsigned
+          if-no-files-found: error
+          retention-days: 7
           compression-level: 0
 
-  # Signs and publishes in a job of its own: the key never shares a runner
-  # with the Gradle and cargo build scripts.
-  release:
-    needs: build
+  sign:
+    needs: [verify, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release
-    permissions:
-      contents: write
-
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.verify.outputs.source }}
           sparse-checkout: .github/scripts
-
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: meowz-android-full-universal-unsigned
-          path: ${{ runner.temp }}/release
-
-      - name: Sign with the release key
+          name: meowz-android-release-unsigned
+          path: ${{ runner.temp }}/unsigned
+      - name: Install Android Build Tools
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"'
+      - name: Sign both APKs with the release key
         env:
+          TAG: ${{ needs.verify.outputs.tag }}
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ vars.RELEASE_KEY_ALIAS }}
           RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
-          NAME: ${{ inputs.ref || github.ref_name }}
         run: |
-          apk="meowz-android-${NAME//\//-}-full-universal.apk"
-          .github/scripts/sign-apk.sh "$RUNNER_TEMP/release/aligned.apk" "$apk"
-          echo "APK=$apk" >> "$GITHUB_ENV"
-
-      - name: Keep the APK (dry run)
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
+          mkdir -p "$RUNNER_TEMP/release"
+          for edition in arm64-v8a universal; do
+            apk="$RUNNER_TEMP/release/meowz-android-$TAG-full-$edition.apk"
+            bash .github/scripts/sign-apk.sh "$RUNNER_TEMP/unsigned/$edition.apk" "$apk"
+            "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$apk"
+          done
+          cp "$RUNNER_TEMP/unsigned/"{notes.md,build-info.json} "$RUNNER_TEMP/release/"
+          (cd "$RUNNER_TEMP/release" && sha256sum -- *.apk build-info.json > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
         with:
-          name: meowz-android-full-universal-apk
-          path: ${{ env.APK }}
+          name: meowz-android-${{ needs.verify.outputs.tag }}-signed
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
           retention-days: 14
           compression-level: 0
 
-      - name: Attach to the tag's release
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+  draft:
+    needs: [verify, sign]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.verify.outputs.tag }}
+      SOURCE: ${{ needs.verify.outputs.source }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: meowz-android-${{ needs.verify.outputs.tag }}-signed
+          path: dist
+      - name: Create a release draft
         run: |
+          cd dist
+          sha256sum -c SHA256SUMS
+          actual=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs%2Ftags%2F$TAG" --jq .sha)
+          test "$actual" = "$SOURCE"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
-          else
-            gh release create "$TAG" "$APK" --draft --verify-tag --title "$TAG" \
-              --notes-file "$RUNNER_TEMP/release/notes.md" --repo "$GITHUB_REPOSITORY"
+            echo "::error::Release $TAG already exists. Review its artifacts in GitHub."
+            exit 1
           fi
+          gh release create "$TAG" "meowz-android-$TAG-full-arm64-v8a.apk" \
+            "meowz-android-$TAG-full-universal.apk" SHA256SUMS build-info.json \
+            --draft --verify-tag --title "$TAG" --notes-file notes.md --repo "$GITHUB_REPOSITORY"

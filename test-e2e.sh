@@ -23,6 +23,9 @@ SS_METHOD="aes-256-gcm"
 SS_HOST_FROM_EMU="${SS_HOST_FROM_EMU:-10.0.2.2}"
 SS_PORT=8388
 SUB_PORT="${SUB_PORT:-8080}"
+PROBE_HOST=vpn-smoke.test
+PROBE_IP="${PROBE_IP:-$(python3 -c 'import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(("192.0.2.1", 80)); print(s.getsockname()[0])')}"
+SUB_DIR=$(mktemp -d "${TMPDIR:-/tmp}/meowz-e2e.XXXXXX")
 
 SSSERVER_PID=""
 HTTPD_PID=""
@@ -41,7 +44,7 @@ cleanup() {
             wait "$pid" 2>/dev/null || true
         fi
     done
-    rm -rf /tmp/test-sub
+    rm -rf -- "$SUB_DIR"
     echo "Cleanup done."
 }
 trap cleanup EXIT
@@ -114,15 +117,17 @@ info "ssserver running (PID $SSSERVER_PID)"
 
 # Step 3: Subscription HTTP server
 info "Step 3: Starting subscription HTTP server on port $SUB_PORT ..."
-mkdir -p /tmp/test-sub
-cat > /tmp/test-sub/config.yaml <<SUBEOF
+cat > "$SUB_DIR/config.yaml" <<SUBEOF
 mixed-port: 7890
 mode: rule
 log-level: info
 allow-lan: false
+hosts:
+  $PROBE_HOST: $PROBE_IP
 dns:
   enable: true
-  listen: 127.0.0.1:1053
+  use-hosts: true
+  fake-ip-filter: [$PROBE_HOST]
   nameserver:
     - 114.114.114.114
 proxies:
@@ -141,9 +146,9 @@ rules:
   - MATCH,test-ss
 SUBEOF
 
-cd /tmp/test-sub && python3 -m http.server "$SUB_PORT" &
+printf '%s\n' 'meowz-android VPN HTTP probe' > "$SUB_DIR/vpn-probe.txt"
+python3 -m http.server "$SUB_PORT" --directory "$SUB_DIR" &
 HTTPD_PID=$!
-cd "$SCRIPT_DIR"
 sleep 1
 kill -0 "$HTTPD_PID" 2>/dev/null || fail "HTTP server failed to start"
 info "Subscription HTTP server running (PID $HTTPD_PID)"
@@ -232,7 +237,7 @@ screenshot "01_init"
 sleep 2
 
 info "  Creating database with subscription profile on host..."
-SUB_YAML=$(cat /tmp/test-sub/config.yaml)
+SUB_YAML=$(cat "$SUB_DIR/config.yaml")
 
 # Create a fresh Room database on the host with the correct schema.
 # Schema must match core/schemas/io.github.bryanheby.meowz.android.database.PrivateDatabase/4.json —
@@ -437,7 +442,7 @@ sleep 3   # let the first flows settle once the interface exists
 screenshot "05_vpn_status"
 
 PASS=0
-TOTAL=5
+TOTAL=3
 TEST_NAMES=()
 TEST_RESULTS=()
 TEST_DETAILS=()
@@ -454,43 +459,22 @@ fi
 
 ensure_emulator
 info "  Test 2: DNS resolution..."
-DNS_OUT=$("$ADB" shell "ping -c 1 -W 5 google.com 2>&1" || true)
+DNS_OUT=$("$ADB" shell "ping -c 1 -W 5 $PROBE_HOST 2>&1" || true)
 TEST_NAMES+=("DNS resolution")
-if echo "$DNS_OUT" | grep -qE "PING google\.com \([0-9]+\.[0-9]+"; then
-    TEST_RESULTS+=("PASS"); TEST_DETAILS+=("google.com resolved"); PASS=$((PASS + 1))
+if grep -Fq "PING $PROBE_HOST ($PROBE_IP)" <<< "$DNS_OUT"; then
+    TEST_RESULTS+=("PASS"); TEST_DETAILS+=("$PROBE_HOST resolved"); PASS=$((PASS + 1))
 else
-    TEST_RESULTS+=("FAIL"); TEST_DETAILS+=("ping google.com failed")
+    TEST_RESULTS+=("FAIL"); TEST_DETAILS+=("expected $PROBE_IP")
 fi
 
 ensure_emulator
-info "  Test 3: TCP 1.1.1.1:80..."
-NC1=$("$ADB" shell "echo '' | nc -w 5 1.1.1.1 80 >/dev/null 2>&1; echo \$?" | tr -d '\r' | tail -1)
-TEST_NAMES+=("TCP 1.1.1.1:80")
-if [[ "$NC1" == "0" ]]; then
-    TEST_RESULTS+=("PASS"); TEST_DETAILS+=("connected"); PASS=$((PASS + 1))
+info "  Test 3: HTTP through the VPN..."
+HTTP_OUT=$("$ADB" shell "{ printf 'GET /vpn-probe.txt HTTP/1.0\r\nHost: $PROBE_HOST\r\nConnection: close\r\n\r\n'; sleep 2; } | nc -w 8 $PROBE_IP $SUB_PORT" | tr -d '\r' || true)
+TEST_NAMES+=("VPN HTTP response")
+if grep -qE '^HTTP/1\.[01] 200 ' <<< "$HTTP_OUT" && grep -Fxq 'meowz-android VPN HTTP probe' <<< "$HTTP_OUT"; then
+    TEST_RESULTS+=("PASS"); TEST_DETAILS+=("local fixture returned"); PASS=$((PASS + 1))
 else
-    TEST_RESULTS+=("FAIL"); TEST_DETAILS+=("exit=$NC1")
-fi
-
-ensure_emulator
-info "  Test 4: TCP 8.8.8.8:443..."
-NC2=$("$ADB" shell "echo '' | nc -w 5 8.8.8.8 443 >/dev/null 2>&1; echo \$?" | tr -d '\r' | tail -1)
-TEST_NAMES+=("TCP 8.8.8.8:443")
-if [[ "$NC2" == "0" ]]; then
-    TEST_RESULTS+=("PASS"); TEST_DETAILS+=("connected"); PASS=$((PASS + 1))
-else
-    TEST_RESULTS+=("FAIL"); TEST_DETAILS+=("exit=$NC2")
-fi
-
-ensure_emulator
-info "  Test 5: HTTP request (Google generate_204)..."
-HTTP_OUT=$("$ADB" shell "{ printf 'GET /generate_204 HTTP/1.0\r\nHost: connectivitycheck.gstatic.com\r\nConnection: close\r\n\r\n'; sleep 5; } | nc connectivitycheck.gstatic.com 80 2>/dev/null | head -1" | tr -d '\r' || true)
-TEST_NAMES+=("HTTP generate_204")
-if echo "$HTTP_OUT" | grep -qE "HTTP/.* (200|204|301|302)"; then
-    HTTP_CODE=$(echo "$HTTP_OUT" | grep -oE "[0-9]{3}" | head -1)
-    TEST_RESULTS+=("PASS"); TEST_DETAILS+=("HTTP $HTTP_CODE"); PASS=$((PASS + 1))
-else
-    TEST_RESULTS+=("FAIL"); TEST_DETAILS+=("no valid response")
+    TEST_RESULTS+=("FAIL"); TEST_DETAILS+=("missing fixture response")
 fi
 
 # Stop logcat collection

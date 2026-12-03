@@ -60,7 +60,7 @@ Run Android lint and the unit tests after Kotlin changes, clippy/rustfmt after R
 
 ## Releases
 
-GitHub Actions builds the Full universal APK for a `v*` tag and attaches the signed `meowz-android-<tag>-full-universal.apk` to the release. Release notes come from `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`. Workflow dispatch keeps the signed artifact for a dry run. The APK workflow uses `meowz-android-<commit>-full-arm64-v8a.apk`. Main builds use the release signer; PR artifacts use temporary keys.
+GitHub Actions builds `meowz-android-<tag>-full-arm64-v8a.apk` and `meowz-android-<tag>-full-universal.apk` from a version-matching tag. The tagged commit must be in `main` history and pass Lint, Tests, E2E Tests and Android Full bundle on `main`. The release draft includes `SHA256SUMS` and `build-info.json`. Update `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` with each release. A workflow dispatch on `main` produces signed artifacts for review. Regular build CI produces a test-signed ARM64 APK named `meowz-android-<commit>-full-arm64-v8a-test.apk`.
 
 Configure the fork's `release` environment with `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, and `RELEASE_KEY_PASSWORD` as secrets, and `RELEASE_KEY_ALIAS` and `RELEASE_CERT_SHA256` as variables. Signing runs separately from Gradle and Cargo. The signing script verifies the APK certificate against the configured fingerprint. Reuse the existing fork key when shipping an update to already-installed copies. See [fastlane/README.md](fastlane/README.md) for the Play bundle.
 
@@ -192,4 +192,4 @@ mobile → core → libmeowz_android_ffi.so → libmeowz_ffi.so
 
 ## E2E Test Structure
 
-`test-e2e.sh` runs 5 tests: tun0 exists, DNS resolution, TCP 1.1.1.1:80, TCP 8.8.8.8:443, HTTP GET to Google generate_204. Uses `ssserver` on host (plain SS, no plugin) plus `python3 -m http.server` on `$SUB_PORT` serving the subscription config; on-device probes use Android's built-in `nc`/`ping` — no external binaries are pushed. Injects the Room database via sqlite3 + `run-as` (under the legacy `mihomo.db` name, doubling as the mihomo.db → meow.db migration test), triggers VPN via `am start --ez auto_connect true`, accepts VPN consent dialog via uiautomator. `TUN_WAIT_SECS` bounds the tun0 wait (default 60s).
+`test-e2e.sh` verifies tun0, DNS resolution and an HTTP response from its local fixture. Uses `ssserver` on host (plain SS, no plugin) plus `python3 -m http.server` on `$SUB_PORT` serving the subscription config; on-device probes use Android's built-in `nc`/`ping` — no external binaries are pushed. Injects the Room database via sqlite3 + `run-as` (under the legacy `mihomo.db` name, doubling as the mihomo.db → meow.db migration test), triggers VPN via `am start --ez auto_connect true`, accepts VPN consent dialog via uiautomator. `TUN_WAIT_SECS` bounds the tun0 wait (default 60s).
